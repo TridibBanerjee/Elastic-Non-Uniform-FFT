@@ -15,7 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import LineCollection, PolyCollection
-from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize, LightSource, TwoSlopeNorm, to_rgba
+from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, LogNorm, Normalize, LightSource, TwoSlopeNorm, to_rgba
 from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
@@ -23,6 +23,7 @@ from matplotlib.ticker import FuncFormatter
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from PIL import Image
 from scipy.interpolate import RegularGridInterpolator
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
 from Module_Alps import (
@@ -42,7 +43,7 @@ from Module_Alps import (
     window_strategies,
     xy_to_lonlat,
 )
-from Module_Plot_Template import mm, save_png_and_pdf
+from Module_Plot_Template import mm, apply_james_style, save_png_and_pdf, paper_figsize, title_size, label_size, tick_size, annotation_size, cell_annotation_size
 
 
 csv_dir = Path("./csv")
@@ -81,15 +82,17 @@ terminal_false_values = {"--terminal_only=false", "--terminal-only=false"}
 
 
 terrain_cmap = LinearSegmentedColormap.from_list("alps_james_terrain", [(0.00, "#f4f2ee"), (0.15, "#d8e2d0"), (0.34, "#7baa70"), (0.52, "#d2c56d"), (0.70, "#c77b4c"), (0.88, "#9d4b3d"), (1.00, "#f3eee3")])
-direction_cmap = LinearSegmentedColormap.from_list("alps_james_direction", [(0.00, "#f7f5f0"), (0.18, "#e7dfce"), (0.36, "#c8b783"), (0.54, "#8fa58f"), (0.72, "#587d83"), (0.88, "#3d5a80"), (1.00, "#202832")])
+direction_cmap = LinearSegmentedColormap.from_list("alps_james_direction", [(0.00, "#f7f5f0"), (0.25, "#c8b783"), (0.50, "#3d5a80"), (0.75, "#8fa58f"), (1.00, "#f7f5f0")])
 variance_cmap = LinearSegmentedColormap.from_list("alps_james_variance", [(0.00, "#1f2528"), (0.20, "#344f5c"), (0.42, "#5f8f8a"), (0.66, "#c3aa65"), (0.84, "#e7d8a6"), (1.00, "#fbf6e8")])
+kstar_cmap = LinearSegmentedColormap.from_list("alps_james_kstar", [(0.00, "#f7f5f0"), (0.20, "#e2cf8f"), (0.45, "#c77b4c"), (0.70, "#933a35"), (1.00, "#3b1715")])
 viz_terrain_cmap = LinearSegmentedColormap.from_list("alps_publication_relief", [(0.00, "#f2f2ef"), (0.10, "#e5ece2"), (0.22, "#72a56a"), (0.42, "#d6c96d"), (0.62, "#c77945"), (0.82, "#a5533d"), (1.00, "#f5f0e6")])
 residual_cmap = LinearSegmentedColormap.from_list("alps_publication_residual", [(0.00, "#23557b"), (0.25, "#78aec4"), (0.49, "#f3f1e9"), (0.51, "#f3ede4"), (0.76, "#d58769"), (1.00, "#933a35")])
 
 
 # Apply the Alps manuscript plotting style.
 def apply_alps_style():
-    plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"], "mathtext.fontset": "dejavusans", "font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7, "axes.linewidth": 0.8, "xtick.major.width": 0.8, "ytick.major.width": 0.8, "xtick.major.size": 3.5, "ytick.major.size": 3.5, "xtick.direction": "out", "ytick.direction": "out", "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": "#222222", "axes.labelcolor": "#222222", "xtick.color": "#222222", "ytick.color": "#222222", "hatch.linewidth": 0.75, "savefig.dpi": 600})
+    apply_james_style()
+    plt.rcParams.update({"hatch.linewidth": 0.75})
 
 
 # Parse a CSV scalar into a Python value.
@@ -393,10 +396,18 @@ def append_metric(store, label, metric, value):
         store[label][metric].append(scalar)
 
 
+# Return the spectral variance of one row divided by the physical variance of its triangle.
+def variance_ratio(row, key):
+    try:
+        return float(row[key]) / float(row["true_var"])
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return np.nan
+
+
 # Create empty terminal summary storage.
 def make_terminal_store():
     labels = ["Physical", "CSA", "Square", "Triangle", "Circle", "ENUFFT pooled"]
-    metrics = ("rel_rmse", "mode_count", "variance")
+    metrics = ("rel_rmse", "mode_count", "variance", "variance_ratio")
     return {label: {metric: [] for metric in metrics} for label in labels}
 
 
@@ -426,10 +437,12 @@ def load_terminal_metrics(tags):
             has_relative_reference = row_has_relative_rmse_reference(row)
             if has_relative_reference:
                 append_metric(store, label, "rel_rmse", row.get("rel_rmse_en"))
+                append_metric(store, label, "variance_ratio", variance_ratio(row, "var_en"))
             append_metric(store, label, "mode_count", row.get("K_star"))
             append_metric(store, label, "variance", row.get("var_en"))
             if has_relative_reference:
                 append_metric(store, "ENUFFT pooled", "rel_rmse", row.get("rel_rmse_en"))
+                append_metric(store, "ENUFFT pooled", "variance_ratio", variance_ratio(row, "var_en"))
             append_metric(store, "ENUFFT pooled", "mode_count", row.get("K_star"))
             append_metric(store, "ENUFFT pooled", "variance", row.get("var_en"))
             row_has_valid_csa = bool(row.get("csa_valid", file_has_valid_csa))
@@ -438,6 +451,7 @@ def load_terminal_metrics(tags):
                 csa_scalar_keys.add(csa_key)
                 if has_relative_reference:
                     append_metric(store, "CSA", "rel_rmse", row.get("rel_rmse_csa"))
+                    append_metric(store, "CSA", "variance_ratio", variance_ratio(row, "var_csa"))
                 append_metric(store, "CSA", "mode_count", row.get("csa_pairs_used"))
                 append_metric(store, "CSA", "variance", row.get("var_csa"))
     return store
@@ -503,6 +517,7 @@ def print_terminal_summary():
         print_terminal_metric("Relative RMSE (reference sigma > 1 m)", store, "rel_rmse", "{:.3f}")
         print_terminal_metric("K* for ENUFFT, retained CSA pairs for CSA", store, "mode_count", "{:.1f}")
         print_terminal_metric("Variance [m^2]", store, "variance", "{:.3e}")
+        print_terminal_metric("Spectral / physical variance per triangle (reference sigma > 1 m)", store, "variance_ratio", "{:.3f}")
 
 
 # Compute median spectral decay curves across triangles.
@@ -524,15 +539,15 @@ def pooled_decay_curve(curves):
     return ranks, median, low, high
 
 
-# Compute the circular mean of angle values in degrees.
-def circular_mean_degrees(values):
+# Compute the axial mean of wave directions in degrees, where theta and theta + 180 are the same wave.
+def axial_mean_degrees(values):
     vals = np.asarray(values, dtype=float)
     vals = vals[np.isfinite(vals)]
     if vals.size == 0:
         return np.nan
-    radians = np.deg2rad(vals)
-    angle = np.rad2deg(np.arctan2(np.mean(np.sin(radians)), np.mean(np.cos(radians))))
-    return float(((angle + 180.0) % 360.0) - 180.0)
+    doubled = np.deg2rad(2.0 * vals)
+    angle = 0.5 * np.rad2deg(np.arctan2(np.mean(np.sin(doubled)), np.mean(np.cos(doubled))))
+    return float(angle % 180.0)
 
 
 # Compute one per-triangle map value from pooled storage.
@@ -553,13 +568,13 @@ def median_map_values(store, key, triangle_count, circular=False, mesh_centroids
         for index, samples in enumerate(buckets):
             sample_array = np.asarray(samples, dtype=float)
             if sample_array.size:
-                values[index] = circular_mean_degrees(sample_array) if circular else float(np.nanmedian(sample_array))
+                values[index] = axial_mean_degrees(sample_array) if circular else float(np.nanmedian(sample_array))
         return values
     for tri_num, tri_store in store["by_tri"].items():
         samples = np.asarray(tri_store.get(key, []), dtype=float)
         if samples.size == 0 or int(tri_num) >= triangle_count:
             continue
-        values[int(tri_num)] = circular_mean_degrees(samples) if circular else float(np.nanmedian(samples))
+        values[int(tri_num)] = axial_mean_degrees(samples) if circular else float(np.nanmedian(samples))
     return values
 
 
@@ -616,7 +631,8 @@ def add_direction_hatching(axis, polygons, values, domain_scale):
         segments = hatch_segments_for_triangle(np.asarray(polygon, dtype=float), float(angle), spacing)
         if not segments:
             continue
-        hatch_color = "#252525" if float(angle) <= 0.0 else "white"
+        red, green, blue, _ = direction_cmap(float(angle) / 180.0)
+        hatch_color = "white" if 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5 else "#252525"
         collection = LineCollection(segments, colors=hatch_color, linewidths=0.42, alpha=0.42, zorder=4, capstyle="butt")
         axis.add_collection(collection)
 
@@ -669,12 +685,12 @@ def plot_diagnostics(rows, mesh, dem_data, tag):
     k_star = np.array([row["K_star"] for row in rows], dtype=float)
     csa_pairs = np.array([row["csa_pairs_used"] for row in rows], dtype=float)
     full_k = full_metric(mesh, rows, "K_star")
-    full_dir_en = full_metric(mesh, rows, "dom_dir_en")
-    full_dir_csa = full_metric(mesh, rows, "dom_dir_csa")
+    full_dir_en = np.mod(full_metric(mesh, rows, "dom_dir_en"), 180.0)
+    full_dir_csa = np.mod(full_metric(mesh, rows, "dom_dir_csa"), 180.0)
     full_true_var = full_metric(mesh, rows, "true_var")
     full_var_en = full_metric(mesh, rows, "var_en")
     full_var_csa = full_metric(mesh, rows, "var_csa")
-    figure = plt.figure(figsize=(170 * mm, 142 * mm))
+    figure = plt.figure(figsize=paper_figsize(142 * 0.8218 * mm))
     outer = figure.add_gridspec(3, 1, height_ratios=[0.86, 1.0, 1.0], hspace=0.30)
     top_grid = outer[0].subgridspec(1, 2, width_ratios=[1.0, 1.0], wspace=0.18)
     dir_grid = outer[1].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.12)
@@ -754,10 +770,10 @@ def plot_diagnostics(rows, mesh, dem_data, tag):
     axis_k.add_collection(PolyCollection(polygons, facecolors="none", edgecolors="#f8f6ef", linewidths=0.35, alpha=0.82))
     for index, center in enumerate(centroids):
         if np.isfinite(full_k[index]):
-            axis_k.text(center[0], center[1], f"{int(full_k[index])}", fontsize=5.3, ha="center", va="center", color="#111111")
+            axis_k.text(center[0], center[1], f"{int(full_k[index])}", fontsize=cell_annotation_size, ha="center", va="center", color="#111111")
     axis_k.set_title(r"ENUFFT $K^{\star}$", pad=2)
     axis_k.set_ylabel("Latitude")
-    direction_norm = Normalize(vmin=-180.0, vmax=180.0, clip=True)
+    direction_norm = Normalize(vmin=0.0, vmax=180.0, clip=True)
     coll_de = PolyCollection(polygons, array=np.ma.masked_invalid(full_dir_en), cmap=direction_cmap, norm=direction_norm, edgecolors="0.55", linewidth=0.25)
     coll_dc = PolyCollection(polygons, array=np.ma.masked_invalid(full_dir_csa), cmap=direction_cmap, norm=direction_norm, edgecolors="0.55", linewidth=0.25)
     axis_de.add_collection(coll_de)
@@ -768,6 +784,7 @@ def plot_diagnostics(rows, mesh, dem_data, tag):
     axis_de.set_title("ENUFFT Direction", pad=2)
     axis_dc.set_title("CSA Direction" if csa_available else "CSA Direction skipped", pad=2)
     colorbar_dir = figure.colorbar(coll_dc, cax=caxis_dir)
+    colorbar_dir.set_ticks([0.0, 45.0, 90.0, 135.0, 180.0])
     colorbar_dir.set_label("Degrees")
     all_var_parts = [np.array([row["true_var"] for row in rows], dtype=float), np.array([row["var_en"] for row in rows], dtype=float)]
     if csa_available:
@@ -807,7 +824,7 @@ def plot_diagnostics(rows, mesh, dem_data, tag):
 
 
 # Draw the pooled Alps sweep summary figure.
-def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag):
+def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag, k_max):
     pooled = load_pooled_sweep_diagnostics(tags)
     labels = ["CSA", "Square", "Tri.", "Circle"]
     vertices = mesh["vertices"]
@@ -817,11 +834,11 @@ def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag):
     x_limits = (float(vertices[:, 0].min()), float(vertices[:, 0].max()))
     y_limits = (float(vertices[:, 1].min()), float(vertices[:, 1].max()))
     triangle_count = len(triangles)
-    figure = plt.figure(figsize=(170 * mm, 142 * mm))
-    outer = figure.add_gridspec(3, 1, height_ratios=[0.86, 1.0, 1.0], hspace=0.30)
-    top_grid = outer[0].subgridspec(1, 2, width_ratios=[1.0, 1.0], wspace=0.18)
-    dir_grid = outer[1].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.12)
-    var_grid = outer[2].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.12)
+    figure = plt.figure(figsize=paper_figsize(4.95))
+    outer = figure.add_gridspec(3, 1, height_ratios=[0.86, 1.0, 1.0], hspace=0.62)
+    top_grid = outer[0].subgridspec(1, 2, width_ratios=[1.0, 1.0], wspace=0.26)
+    dir_grid = outer[1].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.10)
+    var_grid = outer[2].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.10)
     axis_hist = figure.add_subplot(top_grid[0, 0])
     axis_decay = figure.add_subplot(top_grid[0, 1])
     rel_values = []
@@ -847,7 +864,7 @@ def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag):
     axis_hist.set_ylabel("Count")
     axis_hist.grid(True, axis="y", alpha=0.28, linestyle=":", linewidth=0.6)
     if hist_handles:
-        axis_hist.legend(hist_handles, hist_labels, frameon=False, ncol=2, loc="upper right", handler_map=combined_legend_handler, handlelength=2.2, handleheight=1.05)
+        axis_hist.legend(hist_handles, hist_labels, frameon=False, ncol=1, loc="upper right", handler_map=combined_legend_handler, handlelength=2.0, handleheight=1.0)
     decay_handles = []
     decay_labels = []
     for label in labels:
@@ -869,7 +886,7 @@ def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag):
     axis_decay.set_yscale("log")
     axis_decay.grid(True, axis="y", alpha=0.28, linestyle=":", linewidth=0.6)
     if decay_handles:
-        axis_decay.legend(decay_handles, decay_labels, frameon=False, ncol=2, loc="upper right", handler_map=combined_legend_handler, handlelength=2.2, handleheight=1.05)
+        axis_decay.legend(decay_handles, decay_labels, frameon=False, ncol=1, loc="upper right", handler_map=combined_legend_handler, handlelength=2.0, handleheight=1.0)
     axis_k = figure.add_subplot(dir_grid[0, 0])
     axis_dir_en = figure.add_subplot(dir_grid[0, 1])
     axis_dir_csa = figure.add_subplot(dir_grid[0, 2])
@@ -893,14 +910,13 @@ def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag):
     pooled_var_en = median_map_values(pooled["ENUFFT"], "variance", triangle_count, mesh_centroids=centroids)
     pooled_var_csa = median_map_values(pooled["CSA"], "variance", triangle_count, mesh_centroids=centroids)
     physical_var = median_map_values(pooled["Physical"], "variance", triangle_count, mesh_centroids=centroids)
-    axis_k.pcolormesh(dem_data["x_km"], dem_data["y_km"], dem_data["elev"], cmap=terrain_cmap, shading="nearest", vmin=0, vmax=3600, rasterized=True, alpha=0.72)
-    axis_k.add_collection(PolyCollection(polygons, facecolors="none", edgecolors="#f8f6ef", linewidths=0.35, alpha=0.82))
-    for index, center in enumerate(centroids):
-        if np.isfinite(pooled_k[index]):
-            axis_k.text(center[0], center[1], f"{int(round(pooled_k[index]))}", fontsize=5.2, ha="center", va="center", color="#111111")
+    kstar_coll = PolyCollection(polygons, array=np.ma.masked_invalid(pooled_k), cmap=kstar_cmap, norm=BoundaryNorm(np.linspace(0.0, k_max, 9), kstar_cmap.N), edgecolors="0.55", linewidth=0.25)
+    axis_k.add_collection(kstar_coll)
+    smoothed_elevation = gaussian_filter(dem_data["elev"], sigma=10.0 / float(np.diff(dem_data["x_km"][:2])[0]))
+    axis_k.contour(dem_data["x_km"], dem_data["y_km"], smoothed_elevation, levels=[1000.0, 2000.0], colors=["#4d4d4d", "#111111"], linewidths=[0.35, 0.6])
     axis_k.set_title(r"Pooled ENUFFT $K^{\star}$", pad=2)
     axis_k.set_ylabel("Latitude")
-    direction_norm = Normalize(vmin=-180.0, vmax=180.0, clip=True)
+    direction_norm = Normalize(vmin=0.0, vmax=180.0, clip=True)
     direction_coll_en = PolyCollection(polygons, array=np.ma.masked_invalid(pooled_dir_en), cmap=direction_cmap, norm=direction_norm, edgecolors="0.52", linewidth=0.25)
     direction_coll_csa = PolyCollection(polygons, array=np.ma.masked_invalid(pooled_dir_csa), cmap=direction_cmap, norm=direction_norm, edgecolors="0.52", linewidth=0.25)
     axis_dir_en.add_collection(direction_coll_en)
@@ -933,14 +949,21 @@ def plot_pooled_sweep_summary(tags, dem_data, mesh, output_tag):
         axis.set_yticklabels([])
     for axis in [axis_k, axis_dir_en, axis_dir_csa]:
         axis.set_xticklabels([])
-    figure.subplots_adjust(left=0.055, right=0.985, bottom=0.065, top=0.955)
+    figure.subplots_adjust(left=0.085, right=0.91, bottom=0.07, top=0.955)
     figure.canvas.draw()
     match_colorbar_height(caxis_dir, axis_dir_csa)
     match_colorbar_height(caxis_var, axis_var_csa)
     colorbar_dir = figure.colorbar(direction_coll_csa, cax=caxis_dir)
+    colorbar_dir.set_ticks([0.0, 45.0, 90.0, 135.0, 180.0])
     colorbar_dir.set_label("Degrees")
     colorbar_var = figure.colorbar(var_coll_csa, cax=caxis_var)
     colorbar_var.set_label(r"m$^2$")
+    k_box = axis_k.get_position()
+    caxis_k = figure.add_axes([k_box.x0 + 0.08 * k_box.width, k_box.y0 - 0.022, 0.84 * k_box.width, 0.014])
+    colorbar_k = figure.colorbar(kstar_coll, cax=caxis_k, orientation="horizontal")
+    colorbar_k.set_ticks([0, k_max // 2, k_max])
+    colorbar_k.outline.set_linewidth(0.5)
+    caxis_k.tick_params(pad=1)
     output_path = alps_figure_path(f"Banerjee_2026_Enufft_Alps_SweepSummary{output_tag}")
     save_png_and_pdf(figure, output_path)
     plt.close(figure)
@@ -1152,11 +1175,11 @@ def add_hero_graticule(axis, extent):
     for lon_value in lon_ticks:
         axis.axvline(lon_value, color=line_color, lw=0.32, alpha=0.22, zorder=2)
         if lon0 <= lon_value <= lon1:
-            axis.text(lon_value, lat0 + 0.08, f"{lon_value}E", color=text_color, fontsize=7.0, ha="center", va="bottom", zorder=7)
+            axis.text(lon_value, lat0 + 0.08, f"{lon_value}E", color=text_color, fontsize=tick_size, ha="center", va="bottom", zorder=7)
     for lat_value in lat_ticks:
         axis.axhline(lat_value, color=line_color, lw=0.32, alpha=0.22, zorder=2)
         if lat0 <= lat_value <= lat1:
-            axis.text(lon0 + 0.10, lat_value, f"{lat_value}N", color=text_color, fontsize=7.0, ha="left", va="center", zorder=7)
+            axis.text(lon0 + 0.10, lat_value, f"{lat_value}N", color=text_color, fontsize=tick_size, ha="left", va="center", zorder=7)
 
 
 # Add a compact scale bar to the hero map.
@@ -1173,9 +1196,9 @@ def add_scale_bar(axis, extent):
     axis.plot([x0, x0 + length_deg], [y0, y0], color=text_color, lw=1.0, zorder=8)
     for x_value in [x0, x0 + half_length_deg, x0 + length_deg]:
         axis.plot([x_value, x_value], [y0 - 0.025, y0 + 0.025], color=text_color, lw=1.0, zorder=8)
-    axis.text(x0, y0 + 0.045, "0", color=text_color, fontsize=6.5, ha="center", va="bottom", zorder=8)
-    axis.text(x0 + half_length_deg, y0 + 0.045, "50", color=text_color, fontsize=6.5, ha="center", va="bottom", zorder=8)
-    axis.text(x0 + length_deg, y0 + 0.045, "100 km", color=text_color, fontsize=6.5, ha="center", va="bottom", zorder=8)
+    axis.text(x0, y0 + 0.045, "0", color=text_color, fontsize=annotation_size, ha="center", va="bottom", zorder=8)
+    axis.text(x0 + half_length_deg, y0 + 0.045, "50", color=text_color, fontsize=annotation_size, ha="center", va="bottom", zorder=8)
+    axis.text(x0 + length_deg, y0 + 0.045, "100 km", color=text_color, fontsize=annotation_size, ha="center", va="bottom", zorder=8)
 
 
 # Strip the 3D axes for terrain-object rendering.
@@ -1219,12 +1242,12 @@ def add_latlon_graticule(axis, data, stage, z_base):
         x_value, _ = lonlat_to_xy(lon_value, data["extent_deg"][2], data["lon_ref"], data["lat_ref"])
         if x0 <= x_value <= x1:
             axis.plot([x_value, x_value], [y0, y1], [z_base + 0.35, z_base + 0.35], color=line_color, lw=0.32, alpha=0.30)
-            axis.text(x_value, y0 - 25.0, z_base + 0.50, f"{lon_value}E", color=muted_color, fontsize=5.2, ha="center", va="top")
+            axis.text(x_value, y0 - 25.0, z_base + 0.50, f"{lon_value}E", color=muted_color, fontsize=7, ha="center", va="top")
     for lat_value in [45, 46, 47, 48]:
         _, y_value = lonlat_to_xy(data["extent_deg"][0], lat_value, data["lon_ref"], data["lat_ref"])
         if y0 <= y_value <= y1:
             axis.plot([x0, x1], [y_value, y_value], [z_base + 0.35, z_base + 0.35], color=line_color, lw=0.32, alpha=0.30)
-            axis.text(x0 - 35.0, y_value, z_base + 0.50, f"{lat_value}N", color=muted_color, fontsize=5.2, ha="right", va="center")
+            axis.text(x0 - 35.0, y_value, z_base + 0.50, f"{lat_value}N", color=muted_color, fontsize=7, ha="right", va="center")
 
 
 # Draw one raised terrain preprocessing stage.
@@ -1281,7 +1304,7 @@ def add_plain_label(figure, rect, title, inside=False):
     x0, y0, _, height = rect
     y_title = y0 + height - 0.020 if inside else y0 + height + 0.018
     vertical_alignment = "top" if inside else "bottom"
-    figure.text(x0, y_title, title, color=text_color, fontsize=9.0, fontweight="normal", ha="left", va=vertical_alignment)
+    figure.text(x0, y_title, title, color=text_color, fontsize=title_size, fontweight="normal", ha="left", va=vertical_alignment)
 
 
 # Place a pre-rendered terrain image into the composite.
@@ -1314,8 +1337,8 @@ def add_hero_map(figure, rect, data, terrain_norm, boundaries):
     for spine in axis.spines.values():
         spine.set_visible(False)
     for label, lon_value, lat_value in region_labels:
-        axis.text(lon_value, lat_value, label, color=text_color, fontsize=6.6, fontweight="normal", ha="center", va="center", alpha=0.78, zorder=5)
-    axis.text(0.018, 0.955, f"NASA SRTM Terrain ({data['hires_subsample']} arc-sec source, {data['hires_plot_arcsec']} arc-sec raster)", transform=axis.transAxes, ha="left", va="top", color=text_color, fontsize=9.0, fontweight="normal", zorder=8)
+        axis.text(lon_value, lat_value, label, color=text_color, fontsize=annotation_size, fontweight="normal", ha="center", va="center", alpha=0.78, zorder=5)
+    axis.text(0.018, 0.955, f"NASA SRTM Terrain ({data['hires_subsample']} arc-sec source, {data['hires_plot_arcsec']} arc-sec raster)", transform=axis.transAxes, ha="left", va="top", color=text_color, fontsize=title_size, fontweight="normal", zorder=8)
     return axis
 
 
@@ -1323,18 +1346,18 @@ def add_hero_map(figure, rect, data, terrain_norm, boundaries):
 def add_colorbars(figure, terrain_norm, residual_norm):
     caxis = figure.add_axes([0.070, 0.662, 0.500, 0.008])
     colorbar = figure.colorbar(plt.cm.ScalarMappable(norm=terrain_norm, cmap=viz_terrain_cmap), cax=caxis, orientation="horizontal")
-    colorbar.ax.set_title("Elevation [m]", color=text_color, fontsize=7.0, pad=3.0)
+    colorbar.ax.set_title("Elevation [m]", color=text_color, fontsize=label_size, pad=3.0)
     colorbar.outline.set_visible(False)
     colorbar.set_ticks([0, 2000, 4000])
-    colorbar.ax.tick_params(labelsize=6.4, colors=text_color, pad=0.5, length=2.0)
+    colorbar.ax.tick_params(labelsize=tick_size, colors=text_color, pad=0.5, length=2.0)
     caxis.set_facecolor((1, 1, 1, 0))
     residual_axis = figure.add_axes([0.715, 0.662, 0.210, 0.008])
     residual_bar = figure.colorbar(plt.cm.ScalarMappable(norm=residual_norm, cmap=residual_cmap), cax=residual_axis, orientation="horizontal")
-    residual_bar.ax.set_title("R2B5 perturbation [m]", color=text_color, fontsize=7.0, pad=3.0)
+    residual_bar.ax.set_title("R2B5 perturbation [m]", color=text_color, fontsize=label_size, pad=3.0)
     residual_bar.outline.set_visible(False)
     residual_bar.set_ticks([residual_norm.vmin, 0.0, residual_norm.vmax])
     residual_bar.ax.xaxis.set_major_formatter(FuncFormatter(lambda value, pos: f"{value:.0f}"))
-    residual_bar.ax.tick_params(labelsize=6.4, colors=text_color, pad=0.5)
+    residual_bar.ax.tick_params(labelsize=tick_size, colors=text_color, pad=0.5)
     residual_axis.set_facecolor((1, 1, 1, 0))
 
 
@@ -1348,7 +1371,7 @@ def build_viz_figure(data, output_base):
     block_img = render_terrain_image(data, data["block"], viz_terrain_cmap, terrain_norm, z_scale=0.019, zoom=0.96)
     gaussian_img = render_terrain_image(data, data["gaussian"], viz_terrain_cmap, terrain_norm, z_scale=0.019, zoom=0.96)
     deplane_img = render_terrain_image(data, data["deplane"], residual_cmap, residual_norm, z_scale=0.017, residual=True, mesh=True, graticule=False, zoom=0.98)
-    figure = plt.figure(figsize=(170 * mm, 120 * mm))
+    figure = plt.figure(figsize=paper_figsize(120 * 0.8218 * mm))
     figure.patch.set_alpha(0.0)
     boundaries = load_country_boundaries(output_base.parent)
     add_hero_map(figure, [0.012, 0.040, 0.976, 0.590], data, terrain_norm, boundaries)
@@ -1363,8 +1386,8 @@ def build_viz_figure(data, output_base):
     add_rendered_panel(figure, main_rect, deplane_img)
     add_colorbars(figure, terrain_norm, residual_norm)
     output_base.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_base.with_suffix(".png"), dpi=600, transparent=True, bbox_inches="tight", pad_inches=0.02)
-    figure.savefig(output_base.with_suffix(".pdf"), dpi=600, transparent=True, bbox_inches="tight", pad_inches=0.02)
+    figure.savefig(output_base.with_suffix(".png"), dpi=600, transparent=True)
+    figure.savefig(output_base.with_suffix(".pdf"), dpi=600, transparent=True)
     plt.close(figure)
     return output_base.with_suffix(".png")
 
@@ -1439,7 +1462,7 @@ def main():
             output_tag = make_alps_sweep_tag(case)
             if len(group["tags"]) == 1 and "_first" in group["tags"][0]:
                 output_tag += group["tags"][0][group["tags"][0].index("_first"):]
-            rendered.append(plot_pooled_sweep_summary(group["tags"], dem_data, mesh, output_tag))
+            rendered.append(plot_pooled_sweep_summary(group["tags"], dem_data, mesh, output_tag, int(case["n_modes"])))
             print(f"Rendered sweep summary{output_tag}", flush=True)
     if not rendered:
         raise RuntimeError("No complete Alps outputs found to plot")

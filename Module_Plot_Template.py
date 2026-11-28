@@ -11,20 +11,40 @@ import matplotlib.pyplot as plt
 
 mm = 1.0 / 25.4
 
+# Text block of the JAMES manuscript (agujournal2019.cls): \textwidth = 5.5 in, body text 10 pt in Latin Modern.
+# Every figure is drawn at this width and included with width=\textwidth, so it is not rescaled and its
+# font sizes are the printed sizes. Titles, axis labels, legends and colorbar labels use 8 pt, tick labels
+# and annotations 7 pt, and numbers printed inside small map cells 5 pt. Computer Modern (cmr10 and the
+# matching math fonts shipped with matplotlib) has the same design as the Latin Modern of the text.
+text_width_in = 5.5
+title_size = 8
+label_size = 8
+legend_size = 8
+tick_size = 7
+annotation_size = 7
+cell_annotation_size = 5
+
+
+# Figure size in inches at the full text width for a given height in inches.
+def paper_figsize(height_in):
+    return (text_width_in, height_in)
+
 
 # Apply the shared figure style and return the recurring color choices.
 def apply_james_style():
     plt.rcParams.update(
         {
-            "font.family": "sans-serif",
-            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-            "mathtext.fontset": "dejavusans",
-            "font.size": 8,
-            "axes.titlesize": 9,
-            "axes.labelsize": 8,
-            "xtick.labelsize": 8,
-            "ytick.labelsize": 8,
-            "legend.fontsize": 8,
+            "font.family": "serif",
+            "font.serif": ["cmr10"],
+            "mathtext.fontset": "cm",
+            "axes.formatter.use_mathtext": True,
+            "pdf.fonttype": 42,
+            "font.size": annotation_size,
+            "axes.titlesize": title_size,
+            "axes.labelsize": label_size,
+            "xtick.labelsize": tick_size,
+            "ytick.labelsize": tick_size,
+            "legend.fontsize": legend_size,
             "axes.linewidth": 0.8,
             "xtick.major.width": 0.8,
             "ytick.major.width": 0.8,
@@ -59,7 +79,8 @@ def figure_output_path(file_stem):
     return figure_dir / f"{file_stem}.png"
 
 
-# Save the figure as matching PNG and PDF files.
+# Save the figure as matching PNG and PDF files at its drawn size. No tight bounding box is used, so the
+# saved width stays text_width_in and the fonts are printed at their set sizes.
 def save_png_and_pdf(figure, output_path):
-    figure.savefig(output_path, dpi=300, bbox_inches="tight", transparent=True)
-    figure.savefig(output_path.with_suffix(".pdf"), bbox_inches="tight", transparent=True)
+    figure.savefig(output_path, dpi=300, transparent=True)
+    figure.savefig(output_path.with_suffix(".pdf"), transparent=True)

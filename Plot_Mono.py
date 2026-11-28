@@ -14,7 +14,7 @@ from matplotlib.patches import Arc, Circle, Polygon, Rectangle
 from scipy.spatial import cKDTree
 
 from Code_Mono import build_case, build_mesh_data, classify_regions, get_analysis_mask
-from Module_Plot_Template import mm, apply_james_style, figure_output_path, save_png_and_pdf
+from Module_Plot_Template import mm, apply_james_style, figure_output_path, save_png_and_pdf, paper_figsize, title_size, tick_size, annotation_size
 
 
 csv_dir = Path("./csv")
@@ -137,7 +137,7 @@ def style_domain_axis(axis, case, show_ylabel):
 # Draw one small panel title on a consistent baseline.
 def set_panel_title(axis, title):
     axis.set_title("")
-    axis.text(0.5, 1.015, title, transform=axis.transAxes, ha="center", va="bottom", fontsize=8.2, color="#222222", clip_on=False)
+    axis.text(0.5, 1.015, title, transform=axis.transAxes, ha="center", va="bottom", fontsize=title_size, color="#222222", clip_on=False)
 
 
 # Draw the piecewise modal-domain panel.
@@ -155,7 +155,7 @@ def plot_piecewise_domain_map(axis, case, mesh_data):
     for region_id in range(4):
         angle_deg = compute_signal_angle_deg(mesh_data["region_m"][region_id], mesh_data["region_n"][region_id])
         add_region_stripes(axis, case, mesh_data, region_id, angle_deg, spacing=0.075 * case["domain_length_km"], line_color=stripe_colors[region_id], line_width=0.9)
-        axis.text(centroids[region_id][0], centroids[region_id][1], rf"$({int(mesh_data['region_m'][region_id])}, {int(mesh_data['region_n'][region_id])})$", ha="center", va="center", fontsize=6.8, color="#222222", bbox=dict(boxstyle="square,pad=0.14", facecolor="white", edgecolor="white", alpha=0.82), zorder=6)
+        axis.text(centroids[region_id][0], centroids[region_id][1], rf"$({int(mesh_data['region_m'][region_id])}, {int(mesh_data['region_n'][region_id])})$", ha="center", va="center", fontsize=annotation_size, color="#222222", bbox=dict(boxstyle="square,pad=0.14", facecolor="white", edgecolor="white", alpha=0.82), zorder=6)
     axis.scatter(mesh_data["center"][0], mesh_data["center"][1], s=18, color="#222222", zorder=6)
     set_panel_title(axis, "Piecewise modal domain")
 
@@ -176,8 +176,8 @@ def plot_representative_setup(axis, case, mesh_data):
     theta = np.deg2rad(case["triangle_orientation"])
     axis.plot([mesh_data["center"][0], mesh_data["center"][0] + arc_radius], [mesh_data["center"][1], mesh_data["center"][1]], color="#c0392b", linewidth=1.0, alpha=0.75, zorder=6)
     axis.plot([mesh_data["center"][0], mesh_data["center"][0] + arc_radius * np.cos(theta)], [mesh_data["center"][1], mesh_data["center"][1] + arc_radius * np.sin(theta)], color="#c0392b", linewidth=1.0, alpha=0.75, zorder=6)
-    axis.text(0.55 * case["domain_length_km"], 0.45 * case["domain_length_km"], rf"$\Delta y={case['center_offset']:.2f}L$", fontsize=6.8, color="#3d5a80", ha="left", va="center", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", alpha=0.96), zorder=7)
-    axis.text(0.67 * case["domain_length_km"], 0.70 * case["domain_length_km"], rf"$\theta={case['triangle_orientation']:.0f}^\circ$", fontsize=6.8, color="#c0392b", ha="left", va="center", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", alpha=0.86))
+    axis.text(0.55 * case["domain_length_km"], 0.45 * case["domain_length_km"], rf"$\Delta y={case['center_offset']:.2f}L$", fontsize=annotation_size, color="#3d5a80", ha="left", va="center", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", alpha=0.96), zorder=7)
+    axis.text(0.67 * case["domain_length_km"], 0.70 * case["domain_length_km"], rf"$\theta={case['triangle_orientation']:.0f}^\circ$", fontsize=annotation_size, color="#c0392b", ha="left", va="center", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", alpha=0.86))
     set_panel_title(axis, "Representative geometry setup")
 
 
@@ -204,7 +204,7 @@ def plot_voronoi_panel(axis, case, mesh_data):
     axis.add_patch(Rectangle((0.0, 0.0), case["domain_length_km"], case["domain_length_km"], facecolor="none", edgecolor="#333333", linewidth=1.0, zorder=5))
     axis.add_patch(Polygon(mesh_data["triangle_vertices"], closed=True, facecolor="none", edgecolor="white", linewidth=1.1, zorder=5))
     mesh.set_clim(np.percentile(area_weights / np.mean(area_weights), 5), np.percentile(area_weights / np.mean(area_weights), 95))
-    axis.text(0.03, 0.96, rf"$Q={len(mesh_data['dem_points'])}$", transform=axis.transAxes, ha="left", va="top", fontsize=6.8, color="#333333", bbox=dict(boxstyle="square,pad=0.10", facecolor="white", edgecolor="white", alpha=0.82))
+    axis.text(0.03, 0.96, rf"$Q={len(mesh_data['dem_points'])}$", transform=axis.transAxes, ha="left", va="top", fontsize=annotation_size, color="#333333", bbox=dict(boxstyle="square,pad=0.10", facecolor="white", edgecolor="white", alpha=0.82))
     set_panel_title(axis, "DEM Voronoi tiling")
 
 
@@ -321,7 +321,7 @@ def plot_metric_boxplot(axis, summary_rows):
         if values.size == 0:
             continue
         median_value = float(np.median(values))
-        axis.text(x_position, min(y_max * 0.97, median_value + 0.045 * y_max), f"{median_value:.2f}", ha="center", va="bottom", fontsize=6.3, color=color, bbox=dict(boxstyle="square,pad=0.08", facecolor="white", edgecolor="white", alpha=0.84))
+        axis.text(x_position, min(y_max * 0.97, median_value + 0.045 * y_max), f"{median_value:.2f}", ha="center", va="bottom", fontsize=annotation_size, color=color, bbox=dict(boxstyle="square,pad=0.08", facecolor="white", edgecolor="white", alpha=0.84))
 
 
 # Draw one radar panel from pooled metric summaries.
@@ -344,7 +344,7 @@ def plot_metric_radar(axis, summary_rows, enufft_key, csa_key, title, line_color
     p90_closed = np.concatenate([p90, p90[:1]])
     axis.set_theta_offset(np.pi / 4.0)
     axis.set_theta_direction(-1)
-    axis.set_thetagrids(np.degrees(theta), labels, fontsize=6.4, color="#222222")
+    axis.set_thetagrids(np.degrees(theta), labels, fontsize=tick_size, color="#222222")
     axis.set_rlabel_position(135)
     axis.yaxis.grid(True, alpha=0.28, linestyle=":", linewidth=0.6)
     axis.xaxis.grid(True, alpha=0.18, linestyle="-", linewidth=0.5)
@@ -386,12 +386,12 @@ def plot_metric_radar(axis, summary_rows, enufft_key, csa_key, title, line_color
         if radial_scale != "log":
             text_radius = min(text_radius, 0.97 * r_max)
         annotation = format_median_annotation(value, integer_ticks, radial_scale)
-        axis.text(angle, text_radius, annotation, fontsize=6.2, color=line_color, ha="center", va="center", bbox=dict(boxstyle="square,pad=0.08", facecolor="white", edgecolor="white", alpha=0.84), zorder=5)
+        axis.text(angle, text_radius, annotation, fontsize=annotation_size, color=line_color, ha="center", va="center", bbox=dict(boxstyle="square,pad=0.08", facecolor="white", edgecolor="white", alpha=0.84), zorder=5)
     label_angle = np.deg2rad(118.0)
     low_label = format_log_tick_label(low_ring_value) if radial_scale == "log" else format_tick_label(low_ring_value, integer_ticks)
     high_label = format_log_tick_label(high_ring_value) if radial_scale == "log" else format_tick_label(high_ring_value, integer_ticks)
-    axis.text(label_angle, low_ring_value, low_label, fontsize=6.1, color="#666666", ha="left", va="bottom")
-    axis.text(label_angle, high_ring_value, high_label, fontsize=6.1, color="#666666", ha="left", va="bottom")
+    axis.text(label_angle, low_ring_value, low_label, fontsize=annotation_size, color="#666666", ha="left", va="bottom")
+    axis.text(label_angle, high_ring_value, high_label, fontsize=annotation_size, color="#666666", ha="left", va="bottom")
     set_panel_title(axis, title)
 
 
@@ -426,7 +426,7 @@ def plot_kstar_fraction(axis, summary_rows):
     p90_closed = np.concatenate([p90, p90[:1]])
     axis.set_theta_offset(np.pi / 4.0)
     axis.set_theta_direction(-1)
-    axis.set_thetagrids(np.degrees(theta), labels, fontsize=6.4, color="#222222")
+    axis.set_thetagrids(np.degrees(theta), labels, fontsize=tick_size, color="#222222")
     axis.set_ylim(0.0, 1.08)
     axis.set_yticks([0.25, 0.5, 0.75, 1.0])
     axis.set_yticklabels([])
@@ -443,12 +443,12 @@ def plot_kstar_fraction(axis, summary_rows):
     axis.plot(theta_closed, median_closed, color="#222222", linewidth=1.55, zorder=3)
     for angle, label, value in zip(theta, labels, medians):
         axis.scatter([angle], [value], s=32, color=method_colors[label], edgecolors="white", linewidths=0.6, zorder=4)
-        axis.text(angle, min(1.04, value + 0.05), f"{value:.2f}", fontsize=6.2, color=method_colors[label], ha="center", va="center", bbox=dict(boxstyle="square,pad=0.08", facecolor="white", edgecolor="white", alpha=0.82), zorder=5)
+        axis.text(angle, min(1.04, value + 0.05), f"{value:.2f}", fontsize=annotation_size, color=method_colors[label], ha="center", va="center", bbox=dict(boxstyle="square,pad=0.08", facecolor="white", edgecolor="white", alpha=0.82), zorder=5)
     low_ring_value = float(min(p10_closed))
     high_ring_value = float(max(p90_closed))
     label_angle = np.deg2rad(118.0)
-    axis.text(label_angle, low_ring_value, f"{low_ring_value:.2f}", fontsize=6.1, color="#666666", ha="left", va="bottom")
-    axis.text(label_angle, high_ring_value, f"{high_ring_value:.2f}", fontsize=6.1, color="#666666", ha="left", va="bottom")
+    axis.text(label_angle, low_ring_value, f"{low_ring_value:.2f}", fontsize=annotation_size, color="#666666", ha="left", va="bottom")
+    axis.text(label_angle, high_ring_value, f"{high_ring_value:.2f}", fontsize=annotation_size, color="#666666", ha="left", va="bottom")
     set_panel_title(axis, r"$K^{\star}/K_{\mathrm{max}}$")
 
 
@@ -459,7 +459,7 @@ def main():
     representative_case, representative_mesh = representative_setup()
     apply_james_style()
     print("Building figure from CSV data")
-    figure = plt.figure(figsize=(170.0 * mm, 118.0 * mm))
+    figure = plt.figure(figsize=paper_figsize(118.0 * 0.8218 * mm))
     figure.patch.set_alpha(0.0)
     grid = figure.add_gridspec(2, 3, height_ratios=[1.0, 0.98], hspace=0.44, wspace=0.07)
     axis_a = figure.add_subplot(grid[0, 0])
@@ -477,7 +477,7 @@ def main():
     plot_metric_boxplot(axis_d, summary_rows)
     plot_metric_radar(axis_e, summary_rows, "max_peak_amplitude_deviation_enufft", "max_peak_amplitude_deviation_csa", r"$|A/2 - A_{\mathrm{peak}}|$", "#355f7c", radial_scale="log")
     plot_kstar_fraction(axis_f, summary_rows)
-    figure.subplots_adjust(left=0.06, right=0.99, top=0.95, bottom=0.065)
+    figure.subplots_adjust(left=0.095, right=0.99, top=0.95, bottom=0.065)
     output_path = figure_output_path("Banerjee_2026_Enufft_Mono")
     save_png_and_pdf(figure, output_path)
     print(f"Figure saved to {output_path}")

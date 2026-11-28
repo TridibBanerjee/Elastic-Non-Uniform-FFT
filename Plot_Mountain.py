@@ -23,8 +23,8 @@ terrain_csv = csv_dir / "Banerjee_2026_Enufft_Mountain_Terrain.csv"
 modes_csv = csv_dir / "Banerjee_2026_Enufft_Mountain_Modes.csv"
 summary_csv = csv_dir / "Banerjee_2026_Enufft_Mountain_Summary.csv"
 figure_output = figure_dir / "Banerjee_2026_Enufft_Mountain"
-figure_width_mm = 170
-figure_height_mm = 128
+figure_width_mm = 139.7
+figure_height_mm = 105.2
 plot_limit_km = 100.0
 color_levels = 10
 text_color = "#242424"
@@ -165,7 +165,7 @@ def add_signed_hatching(axis, x_km, y_km, values, zero_band):
         Patch(facecolor="white", edgecolor=hatch_color, hatch="////", linewidth=0.45, label=r"$v > 0$"),
         Patch(facecolor="white", edgecolor=hatch_color, hatch="\\\\\\\\", linewidth=0.45, label=r"$v < 0$"),
     ]
-    legend = axis.legend(handles=legend_handles, loc="upper center", bbox_to_anchor=(0.965, 0.982), borderaxespad=0.0, handlelength=1.75, handleheight=1.05, handletextpad=0.55, borderpad=0.32, labelspacing=0.34, frameon=True, fancybox=False, framealpha=0.92, edgecolor="#d6d6d6", facecolor="white", fontsize=7.0)
+    legend = axis.legend(handles=legend_handles, loc="upper center", bbox_to_anchor=(0.965, 0.982), borderaxespad=0.0, handlelength=1.75, handleheight=1.05, handletextpad=0.55, borderpad=0.32, labelspacing=0.34, frameon=True, fancybox=False, framealpha=0.92, edgecolor="#d6d6d6", facecolor="white", fontsize=7)
     legend.get_frame().set_linewidth(0.45)
 
 
@@ -297,8 +297,8 @@ def add_topography_panel(axis, x_km, y_km, topography_km, setup):
 # Save the mountain-wave EMS figure as PNG and PDF.
 def save_figure(figure, output_prefix):
     figure_dir.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_prefix.with_suffix(".png"), dpi=600, bbox_inches="tight", transparent=True)
-    figure.savefig(output_prefix.with_suffix(".pdf"), bbox_inches="tight", transparent=True)
+    figure.savefig(output_prefix.with_suffix(".png"), dpi=600, transparent=True)
+    figure.savefig(output_prefix.with_suffix(".pdf"), transparent=True)
 
 
 # Read the CSV tables and build the mountain-wave EMS figure.

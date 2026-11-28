@@ -55,14 +55,17 @@ def compute_csa_spectrum(x_fa, y_fa, h_fa, x_sa, y_sa, h_sa, m_values, n_values,
     dense_modes = build_dense_mode_list(m_values, n_values)
     if sparse_modes is None:
         sparse_modes = 2 * max(int(np.max(np.abs(m_values))), int(np.max(np.abs(n_values))))
-    sparse_modes = int(np.clip(int(sparse_modes), 1, len(dense_modes)))
+    sparse_modes = int(np.clip(int(sparse_modes), 2, len(dense_modes) - 1))
     spectrum = np.zeros((m_values.size, n_values.size), dtype=complex)
     if len(x_fa) < 3 or len(x_sa) < 3:
         return {"spectrum": spectrum, "selected_modes": np.zeros((0, 2), dtype=int), "energy_sorted": np.array([], dtype=float)}
     coeff_fa = fit_fourier_modes(x_fa, y_fa, h_fa, dense_modes, domain_length_x, domain_length_y, lambda_fa, chunk_size)
-    energy = np.abs(coeff_fa) ** 2
+    coeff_lookup = {(int(m_mode), int(n_mode)): value for (m_mode, n_mode), value in zip(dense_modes, coeff_fa)}
+    mode_pairs = np.asarray([(int(m_mode), int(n_mode)) for m_mode, n_mode in dense_modes if (m_mode > 0) or (m_mode == 0 and n_mode > 0)], dtype=int)
+    energy = np.asarray([np.abs(coeff_lookup[(m_mode, n_mode)]) ** 2 + np.abs(coeff_lookup[(-m_mode, -n_mode)]) ** 2 for m_mode, n_mode in mode_pairs])
     order = np.argsort(-energy)
-    selected_modes = dense_modes[order[:sparse_modes]]
+    selected_pairs = mode_pairs[order[:sparse_modes // 2]]
+    selected_modes = np.concatenate((selected_pairs, -selected_pairs))
     coeff_sa = fit_fourier_modes(x_sa, y_sa, h_sa, selected_modes, domain_length_x, domain_length_y, lambda_sa, chunk_size)
     m_lookup = {int(value): index for index, value in enumerate(m_values)}
     n_lookup = {int(value): index for index, value in enumerate(n_values)}

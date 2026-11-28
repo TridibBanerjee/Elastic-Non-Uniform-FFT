@@ -179,20 +179,18 @@ Samples are spread with the dimensionless Kaiser-Bessel kernel
 $$
 \varphi(\zeta)=
 \begin{cases}
-\dfrac{1}{I_0(\beta)}I_0[\gamma\sqrt{1-(\zeta/a)^2}], & |\zeta|\le a,\\
+\dfrac{1}{2a}I_0[\gamma\sqrt{1-(\zeta/a)^2}], & |\zeta|\le a,\\
 0, & |\zeta|>a.
 \end{cases}
 $$
 
-Here $a$ is the half width in auxiliary-grid cells. The optimized kernel used in the paper cases is defined by
+Here $a$ is the half width in auxiliary-grid cells, and the normalization $1/(2a)$ is that of Beatty et al. (2005). The optimized kernel used in the paper cases has the shape parameter of Beatty et al. (2005),
 
 $$
-\gamma=\pi\sqrt{(2a)^2(\beta/\pi)^2-0.8},
-\qquad
-\beta=2.34.
+\gamma=\pi\sqrt{(2a)^2\left(1-\frac{1}{2\sigma}\right)^2-0.8},
 $$
 
-For the baseline comparison, $\gamma=\beta$ is set. The spread field is
+with $\sigma$ the oversampling factor. For the baseline comparison, $\gamma=\beta=2.34$ is set. The spread field is
 
 $$
 \tilde h_{j,i}=
@@ -230,12 +228,12 @@ For a wavenumber $\kappa$ and matching auxiliary spacing $d_\kappa$, the transfo
 
 $$
 \Phi(\kappa)=
-\frac{2a}{I_0(\beta)}
+2a\cdot\frac{1}{2a}
 \frac{\sinh[\sqrt{\gamma^2-(a\kappa d_\kappa)^2}]}
 {\sqrt{\gamma^2-(a\kappa d_\kappa)^2}},
 $$
 
-with the usual $\sin(s)/s$ continuation when the square-root argument is negative. Only the requested signed modes are kept in the final returned block
+where the factor $2a\cdot1/(2a)=1$ comes from the normalization of $\varphi$, with the usual $\sin(s)/s$ continuation when the square-root argument is negative. Only the requested signed modes are kept in the final returned block
 
 $$
 -M_x\le m\le M_x,

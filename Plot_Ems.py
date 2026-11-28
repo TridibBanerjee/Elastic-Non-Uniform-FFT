@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 
-from Module_Plot_Template import mm, apply_james_style, figure_output_path, save_png_and_pdf
+from Module_Plot_Template import mm, apply_james_style, figure_output_path, save_png_and_pdf, paper_figsize, title_size, annotation_size
 
 
 csv_dir = Path("./csv")
@@ -85,13 +85,13 @@ def add_spectrum_panel(axis, result):
         axis.fill_between(x_smooth[hatch_mask], e_smooth[hatch_mask], facecolor="none", edgecolor="#666666", hatch="////", linewidth=0.0, zorder=2.5)
     axis.plot(x_smooth, e_smooth, "-", color=spectrum_color, linewidth=1.55, zorder=3)
     axis.axvline(k_star, color=kstar_color, linestyle="--", linewidth=1.2, alpha=0.95, zorder=2)
-    axis.annotate(rf"$K^{{\star}}={k_star}$", xy=(k_star, 0.60), xycoords=("data", "axes fraction"), xytext=(4, 0), textcoords="offset points", color=kstar_color, fontsize=8, fontweight="bold", ha="left", va="top", bbox=dict(boxstyle="square,pad=0.14", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.96))
+    axis.annotate(rf"$K^{{\star}}={k_star}$", xy=(k_star, 0.60), xycoords=("data", "axes fraction"), xytext=(4, 0), textcoords="offset points", color=kstar_color, fontsize=annotation_size, fontweight="bold", ha="left", va="top", bbox=dict(boxstyle="square,pad=0.14", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.96))
     axis.axvline(n_eff_line, color=neff_color, linestyle=":", linewidth=1.0, alpha=0.5, zorder=1)
-    axis.annotate(rf"$K_{{\mathrm{{N}}}}={n_eff_line}$", xy=(n_eff_line, 0.45), xycoords=("data", "axes fraction"), xytext=(4, 0), textcoords="offset points", color=neff_color, fontsize=8, ha="left", va="top", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.90))
+    axis.annotate(rf"$K_{{\mathrm{{N}}}}={n_eff_line}$", xy=(n_eff_line, 0.45), xycoords=("data", "axes fraction"), xytext=(4, 0), textcoords="offset points", color=neff_color, fontsize=annotation_size, ha="left", va="top", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.90))
     axis.axvline(s_delta_line, color=sdelta_color, linestyle=":", linewidth=1.0, alpha=0.5, zorder=1)
-    axis.annotate(rf"$K_{{S}}={s_delta_line}$", xy=(s_delta_line, 0.25), xycoords=("data", "axes fraction"), xytext=(4, 0), textcoords="offset points", color=sdelta_color, fontsize=8, ha="left", va="top", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.90))
-    axis.text(0.98, 0.98, rf"$\alpha_C={alpha_c:.2f}$" "\n" rf"$\alpha_C^{{\mathrm{{final}}}}={alpha_c_final:.2f}$", transform=axis.transAxes, ha="right", va="top", fontsize=7.5, color="#222222", bbox=dict(boxstyle="square,pad=0.14", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.92))
-    axis.set_title(result["label"], fontsize=9, color="#222222", pad=4)
+    axis.annotate(rf"$K_{{S}}={s_delta_line}$", xy=(s_delta_line, 0.25), xycoords=("data", "axes fraction"), xytext=(4, 0), textcoords="offset points", color=sdelta_color, fontsize=annotation_size, ha="left", va="top", bbox=dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.90))
+    axis.text(0.98, 0.98, rf"$\alpha_C={alpha_c:.2f}$" "\n" rf"$\alpha_C^{{\mathrm{{final}}}}={alpha_c_final:.2f}$", transform=axis.transAxes, ha="right", va="top", fontsize=annotation_size, color="#222222", bbox=dict(boxstyle="square,pad=0.14", facecolor="white", edgecolor="white", linewidth=0.0, alpha=0.92))
+    axis.set_title(result["label"], fontsize=title_size, color="#222222", pad=4)
     axis.set_xlim(1, len(e_sorted))
     axis.set_xticks([1, 4, 8, 12, 16, 20])
     axis.set_ylim(0, 1)
@@ -105,7 +105,7 @@ def main():
     case_results = read_case_data()
     apply_james_style()
     print("Building figure from CSV data")
-    figure, axes = plt.subplots(2, 3, figsize=(170 * mm, 100 * mm), sharex=True, sharey=True)
+    figure, axes = plt.subplots(2, 3, figsize=paper_figsize(100 * 0.8218 * mm), sharex=True, sharey=True)
     figure.patch.set_alpha(0.0)
     for panel_index, result in enumerate(case_results):
         axis = axes[panel_index // 3, panel_index % 3]

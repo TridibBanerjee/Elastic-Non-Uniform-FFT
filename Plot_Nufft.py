@@ -13,7 +13,7 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import FixedFormatter, FixedLocator
 from matplotlib.tri import Triangulation
 
-from Module_Plot_Template import mm, apply_james_style, figure_output_path, save_png_and_pdf
+from Module_Plot_Template import mm, apply_james_style, figure_output_path, save_png_and_pdf, paper_figsize
 
 
 csv_dir = Path("./csv")
@@ -149,7 +149,7 @@ def main():
     optimized_errors, baseline_errors = read_error_arrays()
     style_values = apply_james_style()
     print("Building figure from CSV data")
-    figure = plt.figure(figsize=(170 * mm, 128 * mm))
+    figure = plt.figure(figsize=paper_figsize(128 * 0.8218 * mm))
     figure.patch.set_alpha(0.0)
     grid_spec = figure.add_gridspec(2, 3, height_ratios=[0.78, 1.20], hspace=0.18, wspace=0.06)
     histogram_axis = figure.add_subplot(grid_spec[0, :])

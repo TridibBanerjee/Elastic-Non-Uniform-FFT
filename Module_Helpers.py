@@ -3,6 +3,7 @@
 # This module stores small general helper functions shared by ENUFFT cases.
 
 import numpy as np
+from scipy.spatial import Voronoi
 
 
 # Compute the positive planar area of one polygon.
@@ -15,17 +16,11 @@ def polygon_area_2d(vertices):
     return 0.5 * abs(np.dot(x_values, np.roll(y_values, -1)) - np.dot(y_values, np.roll(x_values, -1)))
 
 
-# Clip one polygon to an axis-aligned rectangular box.
-def clip_polygon_to_box(vertices, x_min, x_max, y_min, y_max):
+# Clip one polygon to the half-planes a x + b y + c >= 0 with the Sutherland-Hodgman algorithm.
+def clip_polygon_to_planes(vertices, planes):
     clipped = np.asarray(vertices, dtype=float)
     if len(clipped) == 0:
         return clipped
-    planes = np.array([
-        [1.0, 0.0, -x_min],
-        [-1.0, 0.0, x_max],
-        [0.0, 1.0, -y_min],
-        [0.0, -1.0, y_max],
-    ], dtype=float)
     for a_value, b_value, c_value in planes:
         output = []
         x_prev, y_prev = clipped[-1]
@@ -42,6 +37,51 @@ def clip_polygon_to_box(vertices, x_min, x_max, y_min, y_max):
         if len(clipped) == 0:
             return clipped
     return clipped
+
+
+# Clip one polygon to an axis-aligned rectangular box.
+def clip_polygon_to_box(vertices, x_min, x_max, y_min, y_max):
+    planes = np.array([
+        [1.0, 0.0, -x_min],
+        [-1.0, 0.0, x_max],
+        [0.0, 1.0, -y_min],
+        [0.0, -1.0, y_max],
+    ], dtype=float)
+    return clip_polygon_to_planes(vertices, planes)
+
+
+# Return the inward half-planes a x + b y + c >= 0 of one convex polygon.
+def convex_polygon_planes(vertices):
+    vertices = np.asarray(vertices, dtype=float)
+    if np.dot(vertices[:, 0], np.roll(vertices[:, 1], -1)) - np.dot(vertices[:, 1], np.roll(vertices[:, 0], -1)) < 0.0:
+        vertices = vertices[::-1]
+    edges = np.roll(vertices, -1, axis=0) - vertices
+    a_values = -edges[:, 1]
+    b_values = edges[:, 0]
+    c_values = -(a_values * vertices[:, 0] + b_values * vertices[:, 1])
+    return np.column_stack([a_values, b_values, c_values])
+
+
+# Approximate one circle by a regular counter-clockwise polygon.
+def circle_polygon(center, radius, vertex_count=1024):
+    angles = np.linspace(0.0, 2.0 * np.pi, vertex_count, endpoint=False)
+    return np.asarray(center, dtype=float) + float(radius) * np.column_stack([np.cos(angles), np.sin(angles)])
+
+
+# Compute the area of each sample's Voronoi cell clipped to one convex support polygon.
+def clipped_voronoi_areas(x_values, y_values, support_vertices):
+    points = np.column_stack([x_values, y_values])
+    planes = convex_polygon_planes(support_vertices)
+    support_vertices = np.asarray(support_vertices, dtype=float)
+    span = float(np.max(np.ptp(np.vstack([points, support_vertices]), axis=0)))
+    frame = np.mean(support_vertices, axis=0) + 10.0 * span * np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
+    diagram = Voronoi(np.vstack([points, frame]))
+    areas = np.zeros(len(points), dtype=float)
+    for index in range(len(points)):
+        cell = diagram.vertices[diagram.regions[diagram.point_region[index]]]
+        crossed = np.any(cell @ planes[:, :2].T + planes[:, 2] < 0.0, axis=0)
+        areas[index] = polygon_area_2d(clip_polygon_to_planes(cell, planes[crossed]) if np.any(crossed) else cell)
+    return areas
 
 
 # Compute the area of one polygon after clipping it to an axis-aligned box.

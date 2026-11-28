@@ -8,7 +8,7 @@ import hashlib
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import gaussian_filter
-from scipy.spatial import Delaunay, cKDTree
+from scipy.spatial import Delaunay
 
 from Module_Csa import (
     compute_csa_spectrum,
@@ -19,7 +19,7 @@ from Module_Csa import (
     reconstruct_at_points,
 )
 from Module_Ems import select_sparse_conjugate_modes
-from Module_Helpers import polygon_box_intersection_area
+from Module_Helpers import circle_polygon, clip_polygon_to_box, clip_polygon_to_planes, clipped_voronoi_areas, convex_polygon_planes, polygon_area_2d
 from Module_Nufft import compute_nufft_coefficients
 
 
@@ -601,7 +601,7 @@ def is_csa_supported_window(strategy):
     return support == "square"
 
 
-# Build the local analysis window for one triangle.
+# Build the local analysis window for one triangle, with its support clipped to the DEM domain.
 def get_analysis_window(dem_xy, triangle_vertices, case):
     alignment, support = split_window_strategy(case["window_strategy"])
     expansion = float(case["window_expansion"])
@@ -634,17 +634,22 @@ def get_analysis_window(dem_xy, triangle_vertices, case):
     bounding_mask = (source[:, 0] >= lo_window[0]) & (source[:, 0] <= hi_window[0]) & (source[:, 1] >= lo_window[1]) & (source[:, 1] <= hi_window[1])
     tri_local = tri_rot - lo_window
     center_local = window_center - lo_window
+    domain = np.array([[np.min(dem_xy[:, 0]), np.min(dem_xy[:, 1])], [np.max(dem_xy[:, 0]), np.min(dem_xy[:, 1])], [np.max(dem_xy[:, 0]), np.max(dem_xy[:, 1])], [np.min(dem_xy[:, 0]), np.max(dem_xy[:, 1])]])
+    if frame == "rect_rotated":
+        domain = np.column_stack([cos_t * domain[:, 0] - sin_t * domain[:, 1], sin_t * domain[:, 0] + cos_t * domain[:, 1]])
+    domain_planes = convex_polygon_planes(domain - lo_window)
     if support == "triangle":
         mask = bounding_mask & points_in_triangle_mask(source, tri_rot)
-        support_area = polygon_box_intersection_area(tri_local, 0.0, 2.0 * half, 0.0, 2.0 * half)
+        support_local = clip_polygon_to_planes(clip_polygon_to_box(tri_local, 0.0, 2.0 * half, 0.0, 2.0 * half), domain_planes)
     elif support == "circle":
         radius = half
         mask = bounding_mask & (np.linalg.norm(source - window_center, axis=1) <= radius)
-        support_area = float(np.pi * radius ** 2)
+        support_local = clip_polygon_to_planes(circle_polygon(center_local, radius), domain_planes)
     else:
         mask = bounding_mask
-        support_area = float((2.0 * half) ** 2)
-    window.update({"type": support, "frame": frame, "alignment": alignment, "x0": float(lo_window[0]), "y0": float(lo_window[1]), "Lx": float(2.0 * half), "Ly": float(2.0 * half), "center": window_center, "center_local": center_local, "tri_local": tri_local, "area": support_area})
+        support_local = clip_polygon_to_planes(np.array([[0.0, 0.0], [2.0 * half, 0.0], [2.0 * half, 2.0 * half], [0.0, 2.0 * half]]), domain_planes)
+    support_area = polygon_area_2d(support_local)
+    window.update({"type": support, "frame": frame, "alignment": alignment, "x0": float(lo_window[0]), "y0": float(lo_window[1]), "Lx": float(2.0 * half), "Ly": float(2.0 * half), "center": window_center, "center_local": center_local, "tri_local": tri_local, "support_local": support_local, "area": support_area})
     if support == "circle":
         window["radius"] = float(half)
     return mask, window
@@ -685,39 +690,25 @@ def lonlat_to_xy(lon_value, lat_value, lon_ref, lat_ref):
     return float(x_value), float(y_value)
 
 
-# Compute local Voronoi-style sample areas on the active support.
-def compute_local_voronoi_weights(x_values, y_values, domain_length_x, domain_length_y, window=None, grid_res=96):
+# Compute local Voronoi sample areas clipped to the active support.
+def compute_local_voronoi_weights(x_values, y_values, domain_length_x, domain_length_y, window=None):
     point_count = len(x_values)
     if point_count < 4 or domain_length_x <= 0.0 or domain_length_y <= 0.0:
         return np.ones(point_count, dtype=float) * (domain_length_x * domain_length_y / max(point_count, 1))
-    gx = np.linspace(0.0, domain_length_x, grid_res, endpoint=False) + domain_length_x / (2.0 * grid_res)
-    gy = np.linspace(0.0, domain_length_y, grid_res, endpoint=False) + domain_length_y / (2.0 * grid_res)
-    x_grid, y_grid = np.meshgrid(gx, gy, indexing="xy")
-    grid_points = np.column_stack([x_grid.ravel(), y_grid.ravel()])
+    support_vertices = np.array([[0.0, 0.0], [domain_length_x, 0.0], [domain_length_x, domain_length_y], [0.0, domain_length_y]], dtype=float)
     support_area = domain_length_x * domain_length_y
     if window is not None:
-        support_area = float(window.get("area", support_area))
-        if window.get("type") == "triangle":
-            grid_points = grid_points[points_in_triangle_mask(grid_points, np.asarray(window["tri_local"]))]
-        elif window.get("type") == "circle":
-            center = np.asarray(window["center_local"], dtype=float)
-            radius = float(window["radius"])
-            grid_points = grid_points[np.linalg.norm(grid_points - center, axis=1) <= radius]
-    if len(grid_points) == 0:
-        grid_points = np.column_stack([x_grid.ravel(), y_grid.ravel()])
-        support_area = domain_length_x * domain_length_y
-    _, owner = cKDTree(np.column_stack([x_values, y_values])).query(grid_points, k=1)
-    counts = np.bincount(owner, minlength=point_count).astype(float)
-    weights = counts * (support_area / len(grid_points))
-    weights = np.maximum(weights, 1e-12 * support_area / point_count)
+        support_vertices = np.asarray(window["support_local"], dtype=float)
+        support_area = float(window["area"])
+    weights = clipped_voronoi_areas(x_values, y_values, support_vertices)
     return weights * (support_area / np.sum(weights))
 
 
-# Convert a Fourier mode pair to a wave direction in degrees.
-def compute_wave_direction(m_mode, n_mode, domain_length_x, domain_length_y):
+# Convert a Fourier mode pair to a wave direction in degrees from east, undoing the window rotation theta.
+def compute_wave_direction(m_mode, n_mode, domain_length_x, domain_length_y, theta=0.0):
     k_m = 2.0 * np.pi * m_mode / domain_length_x
     l_n = 2.0 * np.pi * n_mode / domain_length_y
-    return float(np.degrees(np.arctan2(l_n, k_m)))
+    return float((np.degrees(np.arctan2(l_n, k_m) + theta) + 180.0) % 360.0 - 180.0)
 
 
 # Sum the non-DC Parseval variance proxy of one spectrum.
@@ -857,7 +848,7 @@ def process_alps_triangle(triangle_number):
         rmse_csa = float(np.sqrt(np.mean((h_recon_csa - h_tri) ** 2)))
         rel_rmse_csa = relative_rmse(rmse_csa, sigma_tri)
         m_dom_csa, n_dom_csa, amp_dom_csa = find_dominant_mode_pair(h_csa, m_values, n_values)
-        dom_dir_csa = compute_wave_direction(m_dom_csa, n_dom_csa, csa_window["Lx"], csa_window["Ly"])
+        dom_dir_csa = compute_wave_direction(m_dom_csa, n_dom_csa, csa_window["Lx"], csa_window["Ly"], csa_window.get("theta", 0.0))
         var_csa = spectral_variance(h_csa, m_values, n_values)
         sorted_amplitudes_csa = compute_sorted_spectral_amplitudes(h_csa, m_values, n_values).tolist()
         csa_signed_modes_selected = int(len(csa["selected_modes"]))
@@ -881,7 +872,7 @@ def process_alps_triangle(triangle_number):
     n_window_target = int(np.sum(mesh_ids_local == triangle_number))
     n_encroached = int(n_window - n_window_target)
     n_neighbour_triangles = int(len(np.unique(mesh_ids_local[mesh_ids_local != triangle_number])))
-    result.update({"metric_version": alps_metric_version, "rmse_en": float(rmse_en), "rel_rmse_en": float(rel_rmse_en), "rmse_csa": float(rmse_csa), "rel_rmse_csa": float(rel_rmse_csa), "K_star": int(enufft["k_star"]), "K_max": int(enufft["k_max"]), "Neff": float(enufft["n_eff"]), "S_enufft": float(enufft["s_delta"]), "C_enufft": float(enufft["c_measure"]), "alpha_enufft": float(enufft["alpha_c"]), "power_retained": float(enufft["power_retained"]), "csa_valid": bool(csa_valid), "csa_reference_window": csa_reference_window, "csa_Lx": float(csa_window["Lx"]) if csa_valid else np.nan, "csa_Ly": float(csa_window["Ly"]) if csa_valid else np.nan, "csa_window_points": int(np.sum(csa_mask)) if csa_valid else 0, "csa_signed_modes_selected": csa_signed_modes_selected, "csa_signed_modes_used": csa_signed_modes_used, "csa_pairs_used": float(csa_pairs_used), "dom_m_en": m_dom_en, "dom_n_en": n_dom_en, "dom_amp_en": amp_dom_en, "dom_dir_en": compute_wave_direction(m_dom_en, n_dom_en, window["Lx"], window["Ly"]), "dom_m_csa": m_dom_csa, "dom_n_csa": n_dom_csa, "dom_amp_csa": amp_dom_csa, "dom_dir_csa": dom_dir_csa, "true_var": true_var, "var_en": spectral_variance(h_enufft, m_values, n_values), "var_csa": var_csa, "sorted_amplitudes_en": compute_sorted_spectral_amplitudes(h_enufft, m_values, n_values).tolist(), "sorted_amplitudes_csa": sorted_amplitudes_csa, "spectrum_enufft": h_enufft, "spectrum_csa": h_csa, "n_window_points": n_window, "n_triangle_points": n_triangle, "n_encroached_points": n_encroached, "n_neighbour_triangles_in_window": n_neighbour_triangles, "triangle_area": float(triangle_area), "centroid": centroid.tolist(), "tri_verts": triangle_vertices.tolist(), "Lx_local": float(window["Lx"]), "Ly_local": float(window["Ly"]), "h_mean": h_mean, "h_peak": float(np.max(np.abs(h_tri)))})
+    result.update({"metric_version": alps_metric_version, "rmse_en": float(rmse_en), "rel_rmse_en": float(rel_rmse_en), "rmse_csa": float(rmse_csa), "rel_rmse_csa": float(rel_rmse_csa), "K_star": int(enufft["k_star"]), "K_max": int(enufft["k_max"]), "Neff": float(enufft["n_eff"]), "S_enufft": float(enufft["s_delta"]), "C_enufft": float(enufft["c_measure"]), "alpha_enufft": float(enufft["alpha_c"]), "power_retained": float(enufft["power_retained"]), "csa_valid": bool(csa_valid), "csa_reference_window": csa_reference_window, "csa_Lx": float(csa_window["Lx"]) if csa_valid else np.nan, "csa_Ly": float(csa_window["Ly"]) if csa_valid else np.nan, "csa_window_points": int(np.sum(csa_mask)) if csa_valid else 0, "csa_signed_modes_selected": csa_signed_modes_selected, "csa_signed_modes_used": csa_signed_modes_used, "csa_pairs_used": float(csa_pairs_used), "dom_m_en": m_dom_en, "dom_n_en": n_dom_en, "dom_amp_en": amp_dom_en, "dom_dir_en": compute_wave_direction(m_dom_en, n_dom_en, window["Lx"], window["Ly"], window.get("theta", 0.0)), "dom_m_csa": m_dom_csa, "dom_n_csa": n_dom_csa, "dom_amp_csa": amp_dom_csa, "dom_dir_csa": dom_dir_csa, "true_var": true_var, "var_en": spectral_variance(h_enufft, m_values, n_values), "var_csa": var_csa, "sorted_amplitudes_en": compute_sorted_spectral_amplitudes(h_enufft, m_values, n_values).tolist(), "sorted_amplitudes_csa": sorted_amplitudes_csa, "spectrum_enufft": h_enufft, "spectrum_csa": h_csa, "n_window_points": n_window, "n_triangle_points": n_triangle, "n_encroached_points": n_encroached, "n_neighbour_triangles_in_window": n_neighbour_triangles, "triangle_area": float(triangle_area), "centroid": centroid.tolist(), "tri_verts": triangle_vertices.tolist(), "Lx_local": float(window["Lx"]), "Ly_local": float(window["Ly"]), "h_mean": h_mean, "h_peak": float(np.max(np.abs(h_tri)))})
     return result
 
 

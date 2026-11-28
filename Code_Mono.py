@@ -6,12 +6,11 @@ import itertools
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 from Module_Csa import compute_csa_spectrum, count_signed_nonzero_modes, count_unique_mode_pairs
 from Module_Csv import write_dict_rows_csv
 from Module_Ems import select_sparse_conjugate_modes
-from Module_Helpers import points_in_triangle_mask, polygon_box_intersection_area, triangle_area_2d
+from Module_Helpers import circle_polygon, clip_polygon_to_box, clipped_voronoi_areas, points_in_triangle_mask, polygon_box_intersection_area, triangle_area_2d
 from Module_Nufft import compute_nufft_coefficients
 from Module_Orography import generate_dem_points
 
@@ -186,8 +185,8 @@ def get_analysis_mask(case, mesh_data):
     raise ValueError(f"Unknown mask condition {case['mask_condition']}")
 
 
-# Approximate sample areas by nearest-neighbour ownership on a support grid.
-def compute_voronoi_weights(x_values, y_values, length_km, mask_info, grid_res=96):
+# Compute sample areas as Voronoi cells clipped to the active support.
+def compute_voronoi_weights(x_values, y_values, length_km, mask_info):
     point_count = len(x_values)
     support_area_km2 = float(mask_info.get("area_km2", length_km * length_km)) if mask_info is not None else length_km * length_km
     mask_type = mask_info.get("type") if mask_info is not None else None
@@ -196,26 +195,12 @@ def compute_voronoi_weights(x_values, y_values, length_km, mask_info, grid_res=9
         if use_legacy_triangle_fallback:
             return np.ones(point_count, dtype=float) * (length_km * length_km / max(point_count, 1))
         return np.ones(point_count, dtype=float) * (max(support_area_km2, 1e-12 * length_km * length_km) / max(point_count, 1))
-    grid_x_km = np.linspace(0.0, length_km, grid_res, endpoint=False) + length_km / (2 * grid_res)
-    grid_y_km = np.linspace(0.0, length_km, grid_res, endpoint=False) + length_km / (2 * grid_res)
-    gx, gy = np.meshgrid(grid_x_km, grid_y_km, indexing="xy")
-    grid_points = np.column_stack([gx.ravel(), gy.ravel()])
+    support_vertices = np.array([[0.0, 0.0], [length_km, 0.0], [length_km, length_km], [0.0, length_km]], dtype=float)
     if mask_type == "triangle":
-        grid_points = grid_points[points_in_triangle_mask(grid_points, np.asarray(mask_info["vertices"]))]
+        support_vertices = np.asarray(mask_info["vertices"], dtype=float) if use_legacy_triangle_fallback else clip_polygon_to_box(mask_info["vertices"], 0.0, length_km, 0.0, length_km)
     elif mask_type == "circle":
-        center = np.asarray(mask_info["center"])
-        radius = float(mask_info["radius"])
-        grid_points = grid_points[np.linalg.norm(grid_points - center, axis=1) <= radius]
-    if len(grid_points) == 0:
-        if use_legacy_triangle_fallback:
-            grid_points = np.column_stack([gx.ravel(), gy.ravel()])
-            support_area_km2 = length_km * length_km
-        else:
-            return np.ones(point_count, dtype=float) * (max(support_area_km2, 1e-12 * length_km * length_km) / point_count)
-    _, owner = cKDTree(np.column_stack([x_values, y_values])).query(grid_points, k=1)
-    counts = np.bincount(owner, minlength=point_count).astype(float)
-    weights = counts * (support_area_km2 / len(grid_points))
-    weights = np.maximum(weights, 1e-12 * support_area_km2 / point_count)
+        support_vertices = circle_polygon(mask_info["center"], mask_info["radius"])
+    weights = clipped_voronoi_areas(x_values, y_values, support_vertices)
     return weights * (support_area_km2 / np.sum(weights))
 
 

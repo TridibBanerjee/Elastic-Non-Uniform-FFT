@@ -2,9 +2,8 @@
 #=============================================================================
 # Ported Alps ENUFFT/CSA sweep on DKRZ Levante
 #=============================================================================
-# Run from Levante with
-#   cd enufft_paper_ready
-#   sbatch Run_Alps_Levante.sh
+# Run from the repository root with your project account
+#   sbatch --account=<project> Run_Alps_Levante.sh
 #
 # The script runs the exact dense CSA equations through Code_Alps.py.
 # It parallelizes over independent (configuration, triangle) tasks with one
@@ -15,7 +14,6 @@
 #SBATCH --job-name=enufft_alps
 #SBATCH -o slurm_enufft_alps-%j.out
 #SBATCH -e slurm_enufft_alps-%j.err
-#SBATCH --account=bb1097
 #SBATCH --partition=compute
 #SBATCH --nodes=32
 #SBATCH --ntasks-per-node=128

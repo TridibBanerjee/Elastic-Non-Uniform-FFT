@@ -1,5 +1,4 @@
 # Code_Ems.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script computes the EMS theory spectra and writes the sorted energies, cumulative diagnostics, and scalar summaries to CSV.
 
 from pathlib import Path

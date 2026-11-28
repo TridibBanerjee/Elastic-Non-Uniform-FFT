@@ -1,5 +1,4 @@
 # Module_Nufft.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the shared NUFFT pipeline and direct DFT pipeline used by ENUFFT cases.
 
 import numpy as np

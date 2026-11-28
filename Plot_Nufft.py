@@ -1,5 +1,4 @@
 # Plot_Nufft.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script reads the NUFFT comparison CSV tables and builds the figure for this case.
 
 import csv

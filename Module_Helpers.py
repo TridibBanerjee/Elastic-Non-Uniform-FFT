@@ -1,5 +1,4 @@
 # Module_Helpers.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores small general helper functions shared by ENUFFT cases.
 
 import numpy as np

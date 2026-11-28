@@ -1,5 +1,4 @@
 # Module_Csa.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the reusable CSA Fourier ranking and sparse refitting pipeline.
 
 import numpy as np

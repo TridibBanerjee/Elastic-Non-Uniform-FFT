@@ -1,5 +1,4 @@
 # Module_Orography.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the shared DEM-point generation and synthetic orography functions.
 
 import numpy as np

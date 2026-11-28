@@ -1,5 +1,4 @@
 # Module_Plot_Template.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the shared plotting style and figure-export helpers for these ENUFFT plots.
 
 from pathlib import Path

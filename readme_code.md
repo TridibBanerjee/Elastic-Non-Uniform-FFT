@@ -243,7 +243,6 @@ Slurm batch-script implementation for the fixed Alps distributed sweep on DKRZ L
 
 | Symbol | Shell variable | Value | Purpose |
 |---|---|---|---|
-| $\mathcal A$ | `--account` | `bb1097` | DKRZ project account |
 | $N_{\mathrm{node}}$ | `--nodes` | `32` | requested compute nodes |
 | $P_{\mathrm{node}}$ | `--ntasks-per-node` | `128` | Python worker ranks per node |
 | $T_{\max}$ | `--time` | `01:00:00` | wall-time limit |

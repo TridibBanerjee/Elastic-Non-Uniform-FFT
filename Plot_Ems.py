@@ -1,5 +1,4 @@
 # Plot_Ems.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script reads the EMS theory CSV tables and rebuilds the six-panel spectrum figure.
 
 import csv

@@ -1,5 +1,4 @@
 # Code_Mountain.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script extracts the PinCFlow mountain-wave EMS output and writes plot-ready CSV tables.
 
 from pathlib import Path

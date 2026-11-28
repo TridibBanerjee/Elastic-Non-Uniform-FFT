@@ -1,5 +1,4 @@
 # Plot_Mono.py
-# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script reads the monochromatic ENUFFT and CSA CSV tables and builds the six-panel comparison figure.
 
 import csv

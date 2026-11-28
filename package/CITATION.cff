@@ -7,8 +7,8 @@ authors:
 repository-code: "https://github.com/TridibBanerjee/Elastic-Non-Uniform-FFT"
 url: "https://github.com/TridibBanerjee/Elastic-Non-Uniform-FFT"
 doi: "10.5281/zenodo.20544458"
-version: "1.0.0"
-date-released: "2026-06-07"
+version: "2.0.0"
+date-released: "2026-11-28"
 license: "Apache-2.0"
 keywords:
   - nufft

@@ -13,7 +13,7 @@ ENUFFT is a framework that computes local Fourier coefficients directly from irr
 
 ## Overview
 
-Two reusable compute cores are provided by the `enufft` package in [`package/`](package/). Quadrature-based Fourier coefficients from irregular terrain samples on an analysis window are evaluated by `enufft.nufft`, and any nonnegative spectrum is compressed into an adaptive retained mode count by `enufft.ems`. The case drivers at the repository root combine these cores with the test geometry, preprocessing, comparison, and figure-construction code for the synthetic NUFFT check, the EMS theory panels, the monochromatic unstructured-cell test, the Alpine SRTM sweep, and the mountain-wave EMS extraction.
+Two reusable compute cores are provided by the `enufft` package in [`package/`](package/). Quadrature-based Fourier coefficients from irregular terrain samples on an analysis window are evaluated by `enufft.nufft`, and any nonnegative spectrum is compressed into an adaptive retained mode count by `enufft.ems`. The case drivers at the repository root combine these cores with the test geometry, preprocessing, comparison, and figure-construction code for the EMS theory panels, the monochromatic unstructured-cell test, the Alpine SRTM sweep, and the mountain-wave EMS extraction.
 
 ## Installable Python Package
 

@@ -24,15 +24,12 @@
 !/Code_Ems.py
 !/Code_Mono.py
 !/Code_Mountain.py
-!/Code_Nufft.py
 
 # Ported shared modules.
 !/Module_Alps.py
 !/Module_Csa.py
 !/Module_Csv.py
-!/Module_Ems.py
 !/Module_Helpers.py
-!/Module_Nufft.py
 !/Module_Orography.py
 !/Module_Plot_Template.py
 
@@ -41,7 +38,6 @@
 !/Plot_Ems.py
 !/Plot_Mono.py
 !/Plot_Mountain.py
-!/Plot_Nufft.py
 
 # Named run scripts and the Julia environment of the mountain-wave test.
 !/Run_Alps_Levante.sh

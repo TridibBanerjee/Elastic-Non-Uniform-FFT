@@ -146,29 +146,18 @@ The function counts all signed non-DC coefficients satisfying $\lvert\hat h_{m,n
 
 #### `Module_Orography.py`
 
-Shared DEM samplers and analytical terrain fields.
+DEM sampler of the monochromatic test.
 
 ##### Index
 
 | Symbol | Code variable | Value | Purpose |
 |---|---|---|---|
-| $x,y$ | `x_values`, `y_values` | $x,y\in[0,10)$ km | spatial coordinates |
-| $L_x,L_y$ | `domain_length_x`, `domain_length_y` | `10.0`, `10.0` km | domain lengths |
-| $Q$ | `sample_count` | `2000` | number of irregular DEM samples |
-| $\rho_{\mathrm{case}}$ | `distribution` | `moderate` in `Code_Nufft.py`, `mono_ridge` in `Code_Mono.py` | selected DEM sampling density |
+| $x,y$ | `x_values`, `y_values` | $x\in[0,L_x]$, $y\in[0,L_y]$ | spatial coordinates |
+| $L_x,L_y$ | `domain_length_x`, `domain_length_y` | set by `Code_Mono.py` | domain lengths |
+| $Q$ | `sample_count` | set by `Code_Mono.py` | number of irregular DEM samples |
+| $\rho_{\mathrm{case}}$ | `distribution` | `mono_ridge` | selected DEM sampling density |
 | $r_{\mathrm{seed}}$ | `random_seed` | `None` by default, `42` in `Code_Mono.py` | optional deterministic DEM seed |
-| $x_{\mathrm{coast}}(y)$ | return of `coast_x_global` | $5.5+0.5\sin(2\pi y/10)$ km, so $[5.0,6.0]$ km | coastline used in the sampling density |
-| $\rho(x,y)$ | implicit in `distribution` | `moderate`, so $\rho_{\mathrm{sea}}=0.35$ and $B_{\mathrm{coast}}=0.9$ | land-sea acceptance density |
 | $\rho_{\mathrm{mono}}(x,y)$ | return of `mono_ridge_density` | used by `mono_ridge` | ridge-biased Mono DEM acceptance density |
-| $h_0(x,y)$ | `heights` before roughness | depends on `kind` | base synthetic orography |
-| $h(x,y)$ | return of `irregular_orography` | terrain kind in `multi_peak`, `ridge`, `basin`, sampled field shifted so $\min h_q=0$ | synthetic orography field |
-| $r(x,y)$ | `roughness` | $[-80,80]$ m | deterministic roughness correction |
-
-##### `coast_x_global`
-
-$$
-x_{\mathrm{coast}}(y)=0.55L_x+0.05L_x\sin(\frac{2\pi y}{L_y}).
-$$
 
 ##### `mono_ridge_density`
 
@@ -211,149 +200,21 @@ $$
 0\le x\le L_x,\qquad 0\le y\le L_y,
 $$
 
-It returns the generated coordinates as two arrays,
+and returns their coordinates as the two arrays $(x_1,\dots,x_Q)$ and $(y_1,\dots,y_Q)$. If `random_seed` is supplied, the random draws are reproducible. Trial points are proposed uniformly,
 
 $$
-(x_1,\dots,x_Q),
-\qquad
-(y_1,\dots,y_Q).
+(x_j^\ast,y_j^\ast)\sim U([0,L_x]\times[0,L_y]),
 $$
 
-If `random_seed` is supplied, the random draws are reproducible. For `distribution="uniform"`, the points are drawn directly from the uniform distribution,
-
-$$
-x_q\sim U(0,L_x),
-\qquad
-y_q\sim U(0,L_y),
-\qquad q=1,\dots,Q.
-$$
-
-For all other distributions, the function uses accept-reject sampling. It first proposes trial points uniformly,
-
-$$
-(x_j^\ast,y_j^\ast)\sim U([0,L_x]\times[0,L_y]).
-$$
-
-Each trial point is assigned a raw sampling density $\rho_j^\ast=\rho(x_j^\ast,y_j^\ast)$. Within the current batch $\mathcal B$, this density is converted into an acceptance probability,
+and within the current batch $\mathcal B$ each is kept if a uniform variate $u_j\sim U(0,1)$ satisfies $u_j<P_j$, with
 
 $$
 P_j=
-\frac{\rho_j^\ast}
-{\max_{r\in\mathcal B}\rho_r^\ast+10^{-12}}.
+\frac{\rho_{\mathrm{mono}}(x_j^\ast,y_j^\ast)}
+{\max_{r\in\mathcal B}\rho_{\mathrm{mono}}(x_r^\ast,y_r^\ast)+10^{-12}}.
 $$
 
-Uniform auxiliary variates are drawn as
-
-$$
-u_j\sim U(0,1)
-$$
-
-and keeps trial point $j$ if
-
-$$
-u_j<P_j.
-$$
-
-Thus, trial points with larger $\rho_j^\ast$ are more likely to become final DEM points. For `distribution="mono_ridge"`, the density is simply
-
-$$
-\rho(x,y)=\rho_{\mathrm{mono}}(x,y),
-$$
-
-where $\rho_{\mathrm{mono}}$ is computed by `mono_ridge_density`. For `distribution="mild"`, `"moderate"`, or `"strong"`, the density is a land-sea-coast density. First, the parameters are
-
-$$
-(\rho_{\mathrm{sea}},B_{\mathrm{coast}})=
-\begin{cases}
-(0.70,0.40), & \text{mild},\\
-(0.35,0.90), & \text{moderate},\\
-(0.12,1.40), & \text{strong}.
-\end{cases}
-$$
-
-For a trial point $(x_j^\ast,y_j^\ast)$, the coastline location is $x_{\mathrm{coast}}(y_j^\ast)$. The base density is
-
-$$
-\rho_{\mathrm{base},j}=
-\begin{cases}
-1, & x_j^\ast\ge x_{\mathrm{coast}}(y_j^\ast),\\
-\rho_{\mathrm{sea}}, & x_j^\ast\lt x_{\mathrm{coast}}(y_j^\ast).
-\end{cases}
-$$
-
-The scaled horizontal distance from the coastline is
-
-$$
-d_j=
-\frac{|x_j^\ast-x_{\mathrm{coast}}(y_j^\ast)|}
-{0.08L_x}.
-$$
-
-The final raw density is
-
-$$
-\rho_j^\ast=
-\rho_{\mathrm{base},j}
-(1+B_{\mathrm{coast}}e^{-d_j^2}).
-$$
-
-So land points are favored through $\rho_{\mathrm{base},j}$, and points close to the coastline are favored through the exponential factor. The loop continues until exactly $Q$ final DEM points have been generated. If the trial limit is reached first, the function raises an error.
-
-##### `irregular_orography`
-
-The function first builds a base terrain $h_0(x,y)$ from the selected `kind`. For `multi_peak`,
-
-$$
-\begin{aligned}
-h_0^{\mathrm{multi}}(x,y)
-&=980e^{-[(x-4.9)^2/3.8+(y-5.2)^2/1.3]}\\
-&\quad+430e^{-[(x-2.4)^2/0.9+(y-7.2)^2/1.8]}\\
-&\quad+310e^{-[(x-7.7)^2/1.2+(y-2.7)^2/0.8]}\\
-&\quad+170\sin(2.8x+0.7\sin(1.2y))\cos(1.4y).
-\end{aligned}
-$$
-
-For `ridge`, the ridge envelope is
-
-$$
-R(x,y)=e^{-[y-(4.9+0.9\sin(0.75x))]^2/0.55},
-$$
-
-and
-
-$$
-\begin{aligned}
-h_0^{\mathrm{ridge}}(x,y)
-&=760R(x,y)
-+260\sin(2.4x+0.8y)\\
-&\quad+180\cos(3.3y-0.5x)
--250e^{-[(x-6.4)^2/1.5+(y-6.1)^2/0.6]}.
-\end{aligned}
-$$
-
-For `basin`,
-
-$$
-\begin{aligned}
-h_0^{\mathrm{basin}}(x,y)
-&=620e^{-[(x-2.8)^2/1.0+(y-3.1)^2/1.7]}\\
-&\quad+520e^{-[(x-7.2)^2/1.3+(y-7.4)^2/1.0]}\\
-&\quad-370e^{-[(x-5.1)^2/4.8+(y-5.1)^2/2.6]}\\
-&\quad+145\sin(3.4x)\sin(2.1y+0.6\cos x).
-\end{aligned}
-$$
-
-After the base field is formed, the same deterministic roughness is added.
-
-$$
-r(x,y)=45\sin(7.2x+1.8\cos y)+35\cos(6.5y-0.7\sin(1.5x)),
-$$
-
-and the sampled heights are shifted so the minimum sampled value is zero.
-
-$$
-h_q=h_0(x_q,y_q)+r(x_q,y_q)-\min_s[h_0(x_s,y_s)+r(x_s,y_s)].
-$$
+The loop continues until exactly $Q$ points are kept. If the trial limit is reached first, the function raises an error. Any `distribution` other than `mono_ridge` is rejected.
 
 #### `Module_Csv.py`
 
@@ -363,20 +224,11 @@ Writers for the plot-ready numerical tables.
 
 | Symbol | Code variable | Value | Purpose |
 |---|---|---|---|
-| $q$ | row index | $q=0,\ldots,1999$ | sample index in terrain tables |
-| $m,n$ | `m_values`, `n_values` | $m,n=-20,\ldots,20$ | retained Fourier indices |
 | $j$ | `j_mode` | $j=1,\ldots,20$ | sorted EMS spectrum index |
-| $x_q,y_q$ | `x_dem`, `y_dem` | $x_q,y_q\in[0,10)$ km | sampled coordinates |
-| $h_q^{(j)}$ | `h_dem` | `3 x 2000` heights, with $\min h_q^{(j)}=0$ for each terrain | sampled terrain for case $j$ |
-| $\hat h_{m,n}^{\mathrm{dft}}$ | `h_dft` | `41 x 41` complex block per terrain, `5043` mode rows total | direct DFT coefficient block |
-| $\hat h_{m,n}^{\mathrm{nufft,opt}}$ | `h_nufft_optimized` | `41 x 41` complex block per terrain, `5043` mode rows total | optimized NUFFT block |
-| $\hat h_{m,n}^{\mathrm{nufft,base}}$ | `h_nufft_baseline` | `41 x 41` complex block per terrain, `5043` mode rows total | baseline NUFFT block |
-| $e_{m,n}^{\mathrm{opt}},e_{m,n}^{\mathrm{base}}$ | `error_optimized`, `error_baseline` | `41 x 41` error block per terrain, `5043` absolute errors per kernel | coefficient errors |
 | $E_{(j)}$ | `energy` | six `20`-point EMS spectra | sorted EMS energy values |
 | $\vartheta(j)$ | `cumulative_fraction` | six `20`-point EMS arrays | cumulative EMS power fraction |
 | $G_j$ | `gap_ratio` | first `J_{\mathrm{window}}-1` rows finite, final row `nan` | local EMS gap ratio $E_{(j)}/E_{(j+1)}$ |
 | $K^{\star}$ | `k_star` | `1`, `3`, `7`, or `12` in the EMS theory cases | retained EMS mode count |
-| $\mathcal T_{\mathrm{terrain}}$ | `terrain_csv` | case dependent | terrain output table |
 | $\mathcal T_{\mathrm{spectra}}$ | `spectra_csv` | case dependent | spectra output table |
 | $\mathcal T_{\mathrm{mode}}$ | `modes_csv` | case dependent | mode output table |
 | $\mathcal T_{\mathrm{summary}}$ | `summary_csv` | case dependent | summary output table |
@@ -385,49 +237,6 @@ Writers for the plot-ready numerical tables.
 ##### `write_dict_rows_csv`
 
 For a list of dictionaries $\mathcal R$, the function preserves the first-seen key order and writes one CSV row per element of $\mathcal R$. It is used by `Code_Mono.py` because that case has wide sweep tables whose columns are already assembled mathematically before serialization.
-
-##### `write_terrain_csv`
-
-The table stores one row per sample point.
-
-$$
-(q,x_q,y_q,h_q^{\mathrm{multi}},h_q^{\mathrm{ridge}},h_q^{\mathrm{basin}}).
-$$
-
-##### `write_modes_csv`
-
-For each terrain and each retained $(m,n)$, the table stores
-
-$$
-\hat h_{m,n}^{\mathrm{dft}},
-\qquad
-\hat h_{m,n}^{\mathrm{nufft,opt}},
-\qquad
-\hat h_{m,n}^{\mathrm{nufft,base}},
-$$
-
-and
-
-$$
-e_{m,n}^{\mathrm{opt}}=\hat h_{m,n}^{\mathrm{nufft,opt}}-\hat h_{m,n}^{\mathrm{dft}},
-\qquad
-e_{m,n}^{\mathrm{base}}=\hat h_{m,n}^{\mathrm{nufft,base}}-\hat h_{m,n}^{\mathrm{dft}}.
-$$
-
-Real part, imaginary part, and absolute value are all written explicitly.
-
-##### `write_summary_csv`
-
-The summary table stores
-
-$$
-\mathrm{median}(|e_{m,n}^{\mathrm{opt}}|),\quad
-\mathrm{mean}(|e_{m,n}^{\mathrm{opt}}|),\quad
-\mathrm{median}(|e_{m,n}^{\mathrm{base}}|),\quad
-\mathrm{mean}(|e_{m,n}^{\mathrm{base}}|),
-$$
-
-pooled over all retained modes and all terrain cases.
 
 ##### `write_ems_spectra_csv`
 

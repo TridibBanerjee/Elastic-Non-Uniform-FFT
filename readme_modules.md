@@ -35,7 +35,7 @@ Shared CSA pipeline for sparse Fourier ranking and sparse refitting.
 The dense CSA candidate set is
 
 $$
-\mathcal M=\{(m,n):m\in M_m,\ n\in M_n\}.
+\mathcal M=\lbrace(m,n):m\in M_m,\ n\in M_n\rbrace.
 $$
 
 The returned array stores each candidate as `(m_mode, n_mode)`.
@@ -81,7 +81,7 @@ If the direct solve is singular, the same system is solved by least squares.
 This function combines the two previous steps and returns the Fourier coefficients $c_j$ for the supplied mode list.
 
 $$
-\mathcal M,\{x_q,y_q,h_q\},\lambda,Q_c
+\mathcal M,\lbrace x_q,y_q,h_q\rbrace,\lambda,Q_c
 \rightarrow
 A,b
 \rightarrow
@@ -498,12 +498,12 @@ The function fixes the global plotting parameters and returns
 
 $$
 \mathcal S=
-\{
+\lbrace
 \text{baseline color},
 \text{optimized color},
 \text{median colors},
 \text{terrain colormap}
-\}.
+\rbrace.
 $$
 
 The backend is set to `Agg`, and the grid, spine, tick, font, save, and hatch parameters are centralized here so all plotting scripts render from the same style state.
@@ -554,7 +554,7 @@ This makes every compute and plot path fail with the same recovery instruction.
 The function returns the Alps parameter dictionary
 
 $$
-\mathcal P_{\mathrm{Alps}}=\{ \Delta_{\mathrm{cell}},N_{\max}^{\mathrm{mode}},\sigma,a,\beta,\eta,\mathcal W,\ldots \}.
+\mathcal P_{\mathrm{Alps}}=\lbrace \Delta_{\mathrm{cell}},N_{\max}^{\mathrm{mode}},\sigma,a,\beta,\eta,\mathcal W,\ldots \rbrace.
 $$
 
 User-supplied updates replace defaults. If `mesh_name` is one of the fixed Alps presets, it is normalized and the preset overrides the local proxy spacing.
@@ -586,13 +586,13 @@ $$
 It removes underscores and hyphens before matching. The accepted aliases are
 
 $$
-\{\mathrm{regular},\mathrm{proxy},\mathrm{regularproxy}\}\mapsto\mathrm{regular},
+\lbrace\mathrm{regular},\mathrm{proxy},\mathrm{regularproxy}\rbrace\mapsto\mathrm{regular},
 $$
 
 $$
-\{\mathrm{r02b04},\mathrm{r2b4}\}\mapsto\mathrm{r2b4},
+\lbrace\mathrm{r02b04},\mathrm{r2b4}\rbrace\mapsto\mathrm{r2b4},
 \qquad
-\{\mathrm{r02b05},\mathrm{r2b5}\}\mapsto\mathrm{r2b5}.
+\lbrace\mathrm{r02b05},\mathrm{r2b5}\rbrace\mapsto\mathrm{r2b5}.
 $$
 
 Unknown labels raise an error before any mesh-dependent file is written.
@@ -604,10 +604,10 @@ For each DEM sample $h_q$, the function builds the invalid mask
 $$
 M_q=
 \neg\mathrm{finite}(h_q)
-\ \lor\ 
-(h_q=h_{\mathrm{nodata}})
-\ \lor\
-(h_q\le -32768),
+\ \lor
+\ (h_q=h_{\mathrm{nodata}})
+\ \lor
+\ (h_q\le -32768),
 $$
 
 where the explicit nodata test is used only when a finite nodata value is supplied. The returned field is
@@ -746,7 +746,7 @@ $$
 It also stores a high-resolution clipped raster for plotting.
 
 $$
-H^{\mathrm{hires}}=H^{\mathrm{clip}}_{::s_{\mathrm{hi}},\,::s_{\mathrm{hi}}},
+H^{\mathrm{hires}}=H^{\mathrm{clip}}_{::s_{\mathrm{hi}},\ ::s_{\mathrm{hi}}},
 $$
 
 with `float32` storage by default. The saved archive contains projected coordinates $(x_i,y_j)$, geographic coordinates $(\lambda_i,\phi_j)$, the smoothed elevation `elev`, the block-averaged elevation before smoothing `elev_block_avg`, the high-resolution raster `elev_hires`, high-resolution coordinates `x_km_hires` and `y_km_hires`, and the stored `hires_subsample`.
@@ -782,7 +782,7 @@ $$
 For a structured mesh cell $(i,j)$, the function returns the diagonal code
 
 $$
-d_{ij}\in\{\mathrm F,\mathrm B\}.
+d_{ij}\in\lbrace\mathrm F,\mathrm B\rbrace.
 $$
 
 When a legacy diagonal table exists for the requested mesh and has the expected shape, the stored value is used. Otherwise the fallback checkerboard is
@@ -858,9 +858,9 @@ If no mesh label is supplied, the fallback is `regular`. The returned mesh conta
 For structured Alps meshes, the function assigns each point $p_q=(x_q,y_q)$ analytically. It first finds the structured cell
 
 $$
-i=\mathrm{search}(x_q,\{x_i^v\})-1,
+i=\mathrm{search}(x_q,\lbrace x_i^v\rbrace)-1,
 \qquad
-j=\mathrm{search}(y_q,\{y_j^v\})-1,
+j=\mathrm{search}(y_q,\lbrace y_j^v\rbrace)-1,
 $$
 
 then converts to local cell coordinates
@@ -917,11 +917,11 @@ For one triangle, `get_analysis_window` returns `enufft.Window.around` of the tr
 
 For edge-aligned windows, points are rotated by the longest-edge angle $\theta$.
 
-$$
+```math
 \begin{bmatrix}x'\\y'\end{bmatrix}=
 \begin{bmatrix}\cos(-\theta)&-\sin(-\theta)\\ \sin(-\theta)&\cos(-\theta)\end{bmatrix}
 \begin{bmatrix}x\\y\end{bmatrix}.
-$$
+```
 
 Let
 
@@ -993,10 +993,10 @@ The DC coefficient is set to zero before summation.
 
 The function stores the shared DEM, mesh, and case objects in worker globals.
 
-$$
+```math
 (\mathcal D,\mathcal M,\mathcal P_{\mathrm{Alps}})\rightarrow
 (\_worker\_dem,\_worker\_mesh,\_worker\_case).
-$$
+```
 
 This avoids pickling the full DEM for every triangle task when the forked pool starts.
 
@@ -1005,7 +1005,7 @@ This avoids pickling the full DEM for every triangle task when the forked pool s
 For triangle $T_r$, the function builds the local window samples
 
 $$
-\{(x_q^{\mathrm{loc}},y_q^{\mathrm{loc}},h_q'):\ q\in D\}.
+\lbrace(x_q^{\mathrm{loc}},y_q^{\mathrm{loc}},h_q'):\ q\in D\rbrace.
 $$
 
 It computes the raw ENUFFT block $\hat h_{m,n}^{\mathrm{raw}}$, selects the EMS sparse ENUFFT block $\hat h_{m,n}^{\mathrm{ENUFFT}}$, and computes the CSA block $\hat h_{m,n}^{\mathrm{CSA}}$ on the square reference support. Reconstruction diagnostics on the target triangle use
@@ -1025,9 +1025,9 @@ When the target triangle has reference standard deviation at or below `1 m`, `re
 For a scalar diagnostic $z_r$ over successful triangles, finite medians and maxima are computed as
 
 $$
-\tilde z=\mathrm{median}\{z_r:\mathrm{finite}(z_r)\},
+\tilde z=\mathrm{median}\lbrace z_r:\mathrm{finite}(z_r)\rbrace,
 \qquad
-z_{\max}=\max\{z_r:\mathrm{finite}(z_r)\}.
+z_{\max}=\max\lbrace z_r:\mathrm{finite}(z_r)\rbrace.
 $$
 
 The variance-ratio medians use only triangles whose true reference standard deviation is greater than `1 m`:
@@ -1080,7 +1080,7 @@ Each row stores $(m,n)$, real part, imaginary part, amplitude, method, triangle 
 For a sorted amplitude sequence $a_1\ge a_2\ge\cdots$, the function writes
 
 $$
-\{(r,a_r):r=1,\ldots,R_{\mathrm{spec}}\}
+\lbrace(r,a_r):r=1,\ldots,R_{\mathrm{spec}}\rbrace
 $$
 
 for ENUFFT and CSA separately. Non-finite CSA amplitudes are skipped, so invalid CSA cases do not enter pooled spectral plots.

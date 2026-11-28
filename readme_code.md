@@ -79,7 +79,7 @@ $$
 The aggregate diagnostics stored in a summary row are printed from
 
 $$
-s_c=f_{\mathrm{summary}}(\{R_{c,r}:r\in\mathcal R_c\},C_c).
+s_c=f_{\mathrm{summary}}(\lbrace R_{c,r}:r\in\mathcal R_c\rbrace,C_c).
 $$
 
 The processed triangle count, median relative RMSE for ENUFFT and CSA over target triangles with reference standard deviation greater than `1 m`, median Parseval ratios over the same non-flat reference set, median ENUFFT $K^\star$, median retained CSA pair count, and median number of window points outside the target triangle are reported.
@@ -172,7 +172,7 @@ The worker payload keeps only the arrays needed by `process_alps_triangle`, name
 
 ##### `prepare_mesh_payload`
 
-For mesh $g$, the prepare stage builds the proxy mesh, deplanes the DEM once, selects all triangle ids or the optional first-$N$ subset, and writes the cached mesh payload `<distributed_prefix>_Mesh_<g>.pkl`.
+For mesh $g$, the prepare stage builds the proxy mesh, deplanes the DEM once, selects all triangle ids or the optional first $N$ subset, and writes the cached mesh payload `<distributed_prefix>_Mesh_<g>.pkl`.
 
 The manifest records mesh kind, mesh version, nominal spacing, mode count, vertex and triangle counts, nonempty-triangle count, triangle ids, cache path, and sweep-summary tag.
 
@@ -182,7 +182,7 @@ The prepare stage builds the requested cases and triangle ids, then forms
 
 $$
 \mathcal Q=
-\{(j,c_j,r_j,\tau_j)\}_{j=0}^{N_\tau-1},
+\lbrace(j,c_j,r_j,\tau_j)\rbrace_{j=0}^{N_\tau-1},
 $$
 
 where $j$ is the global task id, $c_j$ is the configuration index, $r_j$ is the triangle id, and $\tau_j$ is the output tag. Stale transient distributed files are first removed for the current prefix, including repeated use of the `local` prefix. With the fixed port's `overwrite_existing = False`, an existing non-empty final `Summary` CSV is excluded from $\mathcal Q$ only when its stored `mesh_signature` matches the freshly prepared mesh and its `metric_version` matches the current code. No runtime override is provided in `Run_Alps_Levante.sh`.
@@ -204,7 +204,7 @@ Workers open the `cache_file` path recorded for the requested mesh and load the 
 Rank $p$ receives the deterministic stride
 
 $$
-\mathcal Q_p=\{(j,c_j,r_j,\tau_j)\in\mathcal Q:\ j\bmod P=p\}.
+\mathcal Q_p=\lbrace(j,c_j,r_j,\tau_j)\in\mathcal Q:\ j\bmod P=p\rbrace.
 $$
 
 For each task it initializes the Alps worker globals for the corresponding case and evaluates
@@ -285,7 +285,7 @@ Case-level compute driver for the first ENUFFT example.
 | $\rho_{\mathrm{case}}$ | `dem_distribution` | `moderate` | chosen DEM sampling density case |
 | $\sigma$ | `sigma` | `1.5` | oversampling factor |
 | $w$ | `kernel_width` | `8` | KB kernel width in auxiliary grid cells |
-| $\{\mathrm{opt},\mathrm{base}\}$ | `kernels` | `optimized`, `baseline` | `enufft.kernel("kb")` with the Beatty shape, and with the fixed shape $\gamma=2.34$ |
+| $\lbrace\mathrm{opt},\mathrm{base}\rbrace$ | `kernels` | `optimized`, `baseline` | `enufft.kernel("kb")` with the Beatty shape, and with the fixed shape $\gamma=2.34$ |
 | $\mathcal J$ | `terrain_specs` | `Multi-peak`, `Meandering ridge`, `Basin and peaks` | fixed terrain cases in the comparison |
 | $x_q,y_q$ | `x_dem`, `y_dem` | $x_q,y_q\in[0,10)$ km | sampled coordinates |
 | $h_q^{(j)}$ | `h_dem` | three fixed cases, each shifted to $h_q^{(j)}\ge 0$ | sampled terrain for case $j$ |
@@ -298,7 +298,7 @@ Case-level compute driver for the first ENUFFT example.
 
 ##### `run_case_studies`
 
-At fixed $\{x_q,y_q\}_{q=1}^{Q}$, each terrain case produces
+At fixed $\lbrace x_q,y_q\rbrace_{q=1}^{Q}$, each terrain case produces
 
 $$
 h_q^{(j)}=h^{(j)}(x_q,y_q),
@@ -327,9 +327,9 @@ $$
 The pooled arrays are
 
 $$
-\{|e_{m,n}^{\mathrm{opt},(j)}|\}_{j,m,n},
+\lbrace|e_{m,n}^{\mathrm{opt},(j)}|\rbrace_{j,m,n},
 \qquad
-\{|e_{m,n}^{\mathrm{base},(j)}|\}_{j,m,n}.
+\lbrace|e_{m,n}^{\mathrm{base},(j)}|\rbrace_{j,m,n}.
 $$
 
 ##### `main`
@@ -415,7 +415,7 @@ $$
 The function evaluates the shared EMS algorithm `enufft.ems` on each local theory spectrum, so each case produces
 
 $$
-\{E_{(j)},\vartheta(j),G_j,N_{\mathrm{eff}},S_{\delta},\mathcal C,\alpha_C,K^{\star},\alpha_C^{\mathrm{final}}\}.
+\lbrace E_{(j)},\vartheta(j),G_j,N_{\mathrm{eff}},S_{\delta},\mathcal C,\alpha_C,K^{\star},\alpha_C^{\mathrm{final}}\rbrace.
 $$
 
 ##### `main`
@@ -474,7 +474,7 @@ Case-level compute driver for the monochromatic ENUFFT and CSA sweep.
 | $S_{\mathrm{CSA}}$ | `csa_sparse_modes` | `2 * mode_limit` when `None` | signed CSA mode count retained after FA ranking |
 | $\mathcal P$ | `physical_grid` | `1944` physical setups | Cartesian product of physical sweep parameters |
 | $\mathcal A$ | `algorithm_grid` | `18` algorithm choices | Cartesian product of mask, weight, and oversampling choices |
-| $\lvert\Omega_T^\Omega\rvert,\lvert\mathcal W\rvert$ | `triangle_area`, `mask_area` | km$^2$ in CSV rows | clipped-triangle and analysis-support areas |
+| $\lvert\Omega_T^\Omega\rvert,\lvert\mathcal W\rvert$ | `triangle_area`, `mask_area` | $\mathrm{km}^2$ in CSV rows | clipped-triangle and analysis-support areas |
 | $\mathcal T_{\mathrm{detail}}$ | `details_csv` | `Banerjee_2026_Enufft_Mono_Details.csv` | wide per-configuration table |
 | $\mathcal T_{\mathrm{mode}}$ | `modes_csv` | `Banerjee_2026_Enufft_Mono_Modes.csv` | sparse Fourier coefficient table |
 | $\mathcal T_{\mathrm{summary}}$ | `summary_csv` | `Banerjee_2026_Enufft_Mono_Summary.csv` | scalar diagnostic table |
@@ -514,12 +514,12 @@ $$
 The three local vertices are then rotated by $\theta_T$ and shifted to
 
 $$
-(\frac{L}{2},\frac{L}{2}+\Delta y\,L).
+(\frac{L}{2},\frac{L}{2}+\Delta y\ L).
 $$
 
 ##### `classify_regions`
 
-For points $p_q=(x_q,y_q)$, triangle vertices $v_i=(x_i,y_i)$, and triangle centre $c=(x_c,y_c)$, the function returns a possible region label $r_q\in\{0,1,2,3\}$. The label `0` is reserved for points inside the triangle.
+For points $p_q=(x_q,y_q)$, triangle vertices $v_i=(x_i,y_i)$, and triangle centre $c=(x_c,y_c)$, the function returns a possible region label $r_q\in\lbrace0,1,2,3\rbrace$. The label `0` is reserved for points inside the triangle.
 
 $$
 M_T(q)=\mathbf 1[p_q\in T].
@@ -631,7 +631,7 @@ $$
 \qquad
 \mathcal W_S=[0,L]\times[0,L],
 \qquad
-\mathcal W_C=\{(x,y)\in\Omega:\lVert(x,y)-(\frac{L}{2},\frac{L}{2})\rVert_2\le0.5L\}.
+\mathcal W_C=\lbrace(x,y)\in\Omega:\lVert(x,y)-(\frac{L}{2},\frac{L}{2})\rVert_2\le0.5L\rbrace.
 $$
 
 The function builds `enufft.Window.box(0, 0, L, support, triangle)` over the whole test domain $\Omega=[0,L]^2$, with the support `polygon` (the triangle), `square` or `circle`, and returns the point mask `window.contains` together with the support area $\lvert\mathcal W\rvert$, the circle radius $0.5L$ and the window. The triangle area is that of the clipped triangle, $\lvert\Omega_T\cap[0,L]^2\rvert$.
@@ -659,8 +659,8 @@ with the representative chosen so $m>0$ or $m=0,n\ge0$. The direction error is
 $$
 \Delta\theta=
 \min(
-\lvert\theta_{\mathrm{true}}-\theta_{\mathrm{peak}}\rvert\bmod 180^\circ,\,
-180^\circ-[\lvert\theta_{\mathrm{true}}-\theta_{\mathrm{peak}}\rvert\bmod 180^\circ]
+\lvert\theta_{\mathrm{true}}-\theta_{\mathrm{peak}}\rvert\bmod 180^\circ,
+\ 180^\circ-[\lvert\theta_{\mathrm{true}}-\theta_{\mathrm{peak}}\rvert\bmod 180^\circ]
 ).
 $$
 
@@ -692,7 +692,7 @@ For one support, weighting rule, and oversampling factor, the function computes
 
 $$
 \hat h_{m,n}^{\mathrm{nufft}}=
-\mathrm{ENUFFT}(\{x_q,y_q,h_q,w_q\}_{q\in\mathcal W}),
+\mathrm{ENUFFT}(\lbrace x_q,y_q,h_q,w_q\rbrace_{q\in\mathcal W}),
 $$
 
 then applies EMS to the raw ENUFFT spectrum to get a sparse conjugate-pair block. It computes ENUFFT peak diagnostics against the hidden triangle mode, attaches the CSA diagnostics already computed for the same physical setup, and returns one detail row, one summary row, and sparse mode rows. CSA mode rows are written only once per physical setup because CSA does not depend on the ENUFFT mask, ENUFFT weighting rule, or ENUFFT oversampling factor.
@@ -705,21 +705,21 @@ The function forms the Cartesian products
 
 $$
 \mathcal P=
-\{N_{\max}^{\mathrm{mode}}\}
-\times\{Q\}
-\times\{\eta\}
-\times\{\theta_T\}
-\times\{\Delta y/L\}
-\times\{u\},
+\lbrace N_{\max}^{\mathrm{mode}}\rbrace
+\times\lbrace Q\rbrace
+\times\lbrace\eta\rbrace
+\times\lbrace\theta_T\rbrace
+\times\lbrace\Delta y/L\rbrace
+\times\lbrace u\rbrace,
 $$
 
 and
 
 $$
 \mathcal A=
-\{\mathcal W\}
-\times\{\mathrm{weight}\}
-\times\{\sigma\}.
+\lbrace\mathcal W\rbrace
+\times\lbrace\mathrm{weight}\rbrace
+\times\lbrace\sigma\rbrace.
 $$
 
 For the current Mono case, $\lvert\mathcal P\rvert=1944$ and $\lvert\mathcal A\rvert=18$.
@@ -763,7 +763,7 @@ Case-level compute driver for the mountain-wave EMS simulation output.
 | $r_\lambda$ | `rlambda` | `10.0` | envelope-width factor |
 | $r_h$ | `rh` | `2.0` | resolved-to-unresolved mountain amplitude factor |
 | $J$ | `wave_modes` | `4` | number of analytical waves used in the topography |
-| $u_0$ | `u0` | `10.0` m s$^{-1}$ | background wind speed stored with the case |
+| $u_0$ | `u0` | `10.0` $\mathrm{m\ s^{-1}}$ | background wind speed stored with the case |
 | $\delta,w_p,w_s$ | `ems_d`, `ems_wp`, `ems_ws` | `0.02`, `0.5`, `0.5` | EMS gap and blend parameters |
 | $\alpha_{\min},\alpha_{\max}$ | `ems_min_a`, `ems_max_a` | `0.9`, `1.0` | EMS cumulative-power bounds |
 | $t_f$ | `time_seconds` | `3600.0` s | final output time used for the figure |
@@ -803,7 +803,7 @@ $$
 The full displayed height is
 
 $$
-h(x,y)=Jr_h\,a(x,y)+\sum_{s=1}^{J}a(x,y)\cos(k_sx+\ell_s y),
+h(x,y)=Jr_h\ a(x,y)+\sum_{s=1}^{J}a(x,y)\cos(k_sx+\ell_s y),
 $$
 
 with $k_s=2\pi(s-1)/\lambda_0$ and $\ell_s=2\pi/\lambda_0$.

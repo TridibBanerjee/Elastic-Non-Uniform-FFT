@@ -49,7 +49,7 @@ Finite floating-point values with integer value are converted to integers so tri
 For a CSV table with rows $r_i$ and columns $c_j$, the function returns dictionaries after applying `parse_scalar` to each entry.
 
 $$
-\{\{c_j:v_{ij}\}_j\}_i.
+\lbrace\lbrace c_j:v_{ij}\rbrace_j\rbrace_i.
 $$
 
 It is the only scalar table reader used by the Alps plot paths.
@@ -122,7 +122,7 @@ The returned alpha is $1$ because PDF hatches do not reliably preserve transluce
 Given rank coordinates $x_j$ and percentile envelopes $(\ell_j,u_j)$, the following band is drawn:
 
 $$
-\{(x,y):x=x_j,\ \ell_j\le y\le u_j\}
+\lbrace(x,y):x=x_j,\ \ell_j\le y\le u_j\rbrace
 $$
 
 as a translucent band. If a hatch is supplied, a second transparent filled band overlays the hatch pattern.
@@ -142,7 +142,7 @@ This keeps roughly ten visible markers on each median spectral curve.
 For values $z_i$ and bin edges $b_k$, the histogram counts are
 
 $$
-c_k=\lvert\{i:b_k\le z_i\lt b_{k+1}\}\rvert.
+c_k=\lvert\lbrace i:b_k\le z_i\lt b_{k+1}\rbrace\rvert.
 $$
 
 The count staircase is drawn, and for hatched methods a transparent bar layer with the same bin widths is added.
@@ -188,7 +188,7 @@ Each method bucket holds scalar distributions, sorted amplitude curves, per-tria
 For triangle $r$ and metric key $k$, the function appends one finite value.
 
 $$
-\mathrm{store}[r,k]\leftarrow \mathrm{store}[r,k]\cup\{v\}.
+\mathrm{store}[r,k]\leftarrow \mathrm{store}[r,k]\cup\lbrace v\rbrace.
 $$
 
 When the scalar CSV row carries a centroid, the value is also stored as $(c_x,c_y,k,v)$. Non-finite values are skipped so medians are not polluted by invalid CSA rows.
@@ -218,7 +218,7 @@ For a terminal store bucket, metric name, and scalar value, the helper appends o
 $$
 \mathcal S_{\mathrm{term}}[\ell,k]
 \leftarrow
-\mathcal S_{\mathrm{term}}[\ell,k]\cup\{z\}
+\mathcal S_{\mathrm{term}}[\ell,k]\cup\lbrace z\rbrace
 $$
 
 when $z$ can be parsed as a finite float.
@@ -263,7 +263,7 @@ $$
 
 ##### `terminal_stats`
 
-For a finite terminal metric sample $\{z_i\}$, the function returns
+For a finite terminal metric sample $\lbrace z_i\rbrace$, the function returns
 
 $$
 (
@@ -323,8 +323,8 @@ For directions $\theta_i$, the circular mean is
 $$
 \bar\theta=
 \mathrm{atan2}(
-\frac1N\sum_i\sin\theta_i,\,
-\frac1N\sum_i\cos\theta_i
+\frac1N\sum_i\sin\theta_i,
+\ \frac1N\sum_i\cos\theta_i
 ),
 $$
 
@@ -335,7 +335,7 @@ returned in degrees on $[-180^\circ,180^\circ)$.
 For current CSV rows with matching geometry, the map value is accumulated by `tri_num`. When mesh centroids are supplied, centroid-tagged samples are first remapped to the nearest current mesh triangle within a scale-aware tolerance. This makes old scalar CSVs robust to stale triangle ordering while preserving the physical triangle identity. For each triangle $r$, the map value is either
 
 $$
-\mathrm{median}\{z_{r,i}\}_i
+\mathrm{median}\lbrace z_{r,i}\rbrace_i
 $$
 
 or, for circular directions, `circular_mean_degrees`. Missing triangles remain `NaN`.
@@ -449,7 +449,7 @@ The returned residual grid is reshaped to the input raster shape.
 The base colormap value $C(z)$ is multiplied by a hillshade factor $S(z)$.
 
 $$
-\mathrm{rgb}=\mathrm{clip}(C(z)\,[0.72+0.35S(z)]+0.02,0,1).
+\mathrm{rgb}=\mathrm{clip}(C(z)\ [0.72+0.35S(z)]+0.02,0,1).
 $$
 
 The vertical exaggeration in the hillshade is larger for residual panels than for elevation panels.
@@ -470,7 +470,7 @@ The hero-map RGB field blends white background and shaded relief.
 
 $$
 \mathrm{RGB}_{ij}
-=(1-\alpha_{ij})\,1+\alpha_{ij}\,\mathrm{relief}_{ij},
+=(1-\alpha_{ij})\ 1+\alpha_{ij}\ \mathrm{relief}_{ij},
 $$
 
 where $\alpha_{ij}$ increases with positive elevation and is multiplied by `edge_fade_mask`.
@@ -511,9 +511,9 @@ It thins only the plotted copies, not the stored archive, and records source res
 The Natural Earth geometry is normalized as
 
 $$
-\mathrm{Polygon}\rightarrow\{\mathrm{rings}\},
+\mathrm{Polygon}\rightarrow\lbrace\mathrm{rings}\rbrace,
 \qquad
-\mathrm{MultiPolygon}\rightarrow\bigcup\{\mathrm{polygon\ rings}\}.
+\mathrm{MultiPolygon}\rightarrow\bigcup\lbrace\mathrm{polygon\ rings}\rbrace.
 $$
 
 Unsupported geometry types return an empty ring list.
@@ -534,7 +534,7 @@ $$
 The function caches the Natural Earth GeoJSON in `./figures` and retains rings for the Alpine-context country set. The mathematical output is a list of visible boundary polylines
 
 $$
-\{(\mathrm{name},\{(\lambda_i,\phi_i)\}_i)\}.
+\lbrace(\mathrm{name},\lbrace(\lambda_i,\phi_i)\rbrace_i)\rbrace.
 $$
 
 ##### `draw_country_boundaries`
@@ -552,8 +552,8 @@ with a thin grey stroke.
 The graticule is the set of constant-longitude and constant-latitude guide lines
 
 $$
-\lambda\in\{6,8,10,12,14\},\qquad
-\phi\in\{45,46,47,48\}.
+\lambda\in\lbrace6,8,10,12,14\rbrace,\qquad
+\phi\in\lbrace45,46,47,48\rbrace.
 $$
 
 Labels are drawn only when the tick lies inside the displayed extent.
@@ -707,7 +707,7 @@ Case-level figure builder from the saved numerical tables.
 | $x_q,y_q$ | `x_values`, `y_values` | $x_q,y_q\in[0,10)$ km | scattered terrain coordinates |
 | $h_q^{(j)}$ | `terrain_cases` | `3 x 2000` sampled heights, with $\min h_q^{(j)}=0$ | sampled terrain heights for case $j$ |
 | $\lvert e_{m,n}^{\mathrm{opt}}\rvert,\lvert e_{m,n}^{\mathrm{base}}\rvert$ | `optimized_errors`, `baseline_errors` | `5043` pooled values per kernel | pooled coefficient errors |
-| $e$ | `log_optimized`, `log_baseline` | $\log_{10}(\lvert\cdot\rvert+10^{-14})$ | plotted variable $e=\log_{10}\lvert\,\cdot\,\rvert$ |
+| $e$ | `log_optimized`, `log_baseline` | $\log_{10}(\lvert\cdot\rvert+10^{-14})$ | plotted variable $e=\log_{10}\lvert\ \cdot\ \rvert$ |
 | $z_{\min},z_{\max}$ | `z_min`, `z_max` | `-` | shared terrain color limits |
 | $\mathcal S$ | `style_values` | baseline `#f06b4f`, optimized `#4aa3df`, baseline median `#c0392b`, optimized median `#1f78b4`, cmap `YlOrRd_r` | style dictionary from the template |
 | $\mathcal F$ | `figure` | `170 x 128` mm canvas | Matplotlib figure object |
@@ -717,19 +717,19 @@ Case-level figure builder from the saved numerical tables.
 The terrain table is reconstructed as
 
 $$
-\{(x_q,y_q,h_q^{\mathrm{multi}},h_q^{\mathrm{ridge}},h_q^{\mathrm{basin}}):q=1,\ldots,Q\}.
+\lbrace(x_q,y_q,h_q^{\mathrm{multi}},h_q^{\mathrm{ridge}},h_q^{\mathrm{basin}}):q=1,\ldots,Q\rbrace.
 $$
 
-The function returns $\{x_q\}$, $\{y_q\}$, and the three sampled terrain arrays.
+The function returns $\lbrace x_q\rbrace$, $\lbrace y_q\rbrace$, and the three sampled terrain arrays.
 
 ##### `read_error_arrays`
 
 The modes table is reduced to the pooled sets
 
 $$
-\{|e_{m,n}^{\mathrm{opt}}|:m,n\},
+\lbrace|e_{m,n}^{\mathrm{opt}}|:m,n\rbrace,
 \qquad
-\{|e_{m,n}^{\mathrm{base}}|:m,n\},
+\lbrace|e_{m,n}^{\mathrm{base}}|:m,n\rbrace,
 $$
 
 already aggregated over all terrain cases.
@@ -746,7 +746,7 @@ with $\varepsilon=10^{-14}$ for finite logarithms at zero error. The panel shows
 
 ##### `build_terrain_panels`
 
-The irregular cloud $\{x_q,y_q\}$ is triangulated, then each sampled field $h_q^{(j)}$ is rendered as a surface
+The irregular cloud $\lbrace x_q,y_q\rbrace$ is triangulated, then each sampled field $h_q^{(j)}$ is rendered as a surface
 
 $$
 z=h^{(j)}(x,y).
@@ -791,14 +791,14 @@ Case-level figure builder for the EMS theory spectra.
 The function reconstructs each EMS panel payload as
 
 $$
-\{E_{(j)},\delta,w_1,w_2,\alpha_{\min},\alpha_{\max},K_{\min},K_{\max},N_{\mathrm{eff}},S_{\delta},\mathcal C,\alpha_C,K^{\star},\alpha_C^{\mathrm{final}}\}
+\lbrace E_{(j)},\delta,w_1,w_2,\alpha_{\min},\alpha_{\max},K_{\min},K_{\max},N_{\mathrm{eff}},S_{\delta},\mathcal C,\alpha_C,K^{\star},\alpha_C^{\mathrm{final}}\rbrace
 $$
 
 from the saved spectra and summary tables.
 
 ##### `add_spectrum_panel`
 
-For one case, the sorted samples $\{E_{(j)}\}$ are passed through a PCHIP interpolant to draw the monotone spectrum curve. The shaded window spans $j\le K_{\max}$, the hatched tail highlights $K^{\star}\le j\le K_{\max}$, and the three vertical guides mark
+For one case, the sorted samples $\lbrace E_{(j)}\rbrace$ are passed through a PCHIP interpolant to draw the monotone spectrum curve. The shaded window spans $j\le K_{\max}$, the hatched tail highlights $K^{\star}\le j\le K_{\max}$, and the three vertical guides mark
 
 $$
 K^{\star},
@@ -900,7 +900,7 @@ $$
 candidate lines are sampled as
 
 $$
-p(t,s)=p_c+s\,d_\perp+t\,d.
+p(t,s)=p_c+s\ d_\perp+t\ d.
 $$
 
 The displayed stripes use `900` points along each candidate line and linewidth `0.9`.
@@ -961,7 +961,7 @@ $$
 The helper rounds a positive maximum metric to a clean plotting limit by taking the first value in
 
 $$
-\{1,1.5,2,2.5,5,10\}\times10^p
+\lbrace1,1.5,2,2.5,5,10\rbrace\times10^p
 $$
 
 that exceeds the requested upper bound.
@@ -1127,7 +1127,7 @@ The helper rounds colorbar tick values and formats them with compact decimal lab
 
 ##### `configure_map_axis`
 
-The helper applies the common map limits, tick marks, equal aspect ratio, transparent face, and axis labels for the $x$-$y$ panels.
+The helper applies the common map limits, tick marks, equal aspect ratio, transparent face, and axis labels for the $x\text{-}y$ panels.
 
 ##### `add_image_panel`
 

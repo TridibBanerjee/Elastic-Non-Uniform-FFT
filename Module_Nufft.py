@@ -29,29 +29,34 @@ def scale_sample_values(h_values, sample_weights):
 
 
 # Return the KB shape parameter gamma for the chosen kernel rule.
-def kaiser_bessel_alpha(kernel_type, kernel_half_width, kernel_beta):
+def kaiser_bessel_alpha(kernel_type, kernel_half_width, kernel_beta, oversample):
     if kernel_type == "optimized":
-        return np.pi * np.sqrt((2.0 * kernel_half_width) ** 2 * (kernel_beta / np.pi) ** 2 - 0.8)
+        return np.pi * np.sqrt((2.0 * kernel_half_width) ** 2 * (1.0 - 1.0 / (2.0 * oversample)) ** 2 - 0.8)
     if kernel_type == "baseline":
         return kernel_beta
     raise ValueError(f"Unknown kernel type: {kernel_type}")
 
 
+# Return the KB normalization constant C = 1/(2a) of Beatty et al. (2005), with the half width a in grid spacings.
+def kaiser_bessel_normalization(kernel_half_width):
+    return 1.0 / (2.0 * kernel_half_width)
+
+
 # Evaluate the compact Kaiser-Bessel kernel phi(zeta) on grid-space offsets zeta.
-def kaiser_bessel_kernel(grid_distance, kernel_type, kernel_half_width, kernel_beta):
+def kaiser_bessel_kernel(grid_distance, kernel_type, kernel_half_width, kernel_beta, oversample):
     grid_distance = np.asarray(grid_distance, dtype=float)
-    alpha = kaiser_bessel_alpha(kernel_type, kernel_half_width, kernel_beta)
+    alpha = kaiser_bessel_alpha(kernel_type, kernel_half_width, kernel_beta, oversample)
     absolute_distance = np.abs(grid_distance)
     kernel_values = np.zeros_like(absolute_distance, dtype=float)
     support_mask = absolute_distance <= kernel_half_width
     inside_sqrt = 1.0 - (grid_distance[support_mask] / kernel_half_width) ** 2
-    kernel_values[support_mask] = i0(alpha * np.sqrt(inside_sqrt)) / i0(kernel_beta)
+    kernel_values[support_mask] = kaiser_bessel_normalization(kernel_half_width) * i0(alpha * np.sqrt(inside_sqrt))
     return kernel_values
 
 
 # Evaluate the 1D Fourier transform Phi(kappa) used in the deconvolution step.
-def kb_fourier_transform(wavenumber, grid_spacing, kernel_type, kernel_half_width, kernel_beta):
-    alpha = kaiser_bessel_alpha(kernel_type, kernel_half_width, kernel_beta)
+def kb_fourier_transform(wavenumber, grid_spacing, kernel_type, kernel_half_width, kernel_beta, oversample):
+    alpha = kaiser_bessel_alpha(kernel_type, kernel_half_width, kernel_beta, oversample)
     scaled_wavenumber = np.asarray(wavenumber, dtype=float) * kernel_half_width * grid_spacing
     inside = alpha ** 2 - scaled_wavenumber ** 2
     ratio = np.empty_like(scaled_wavenumber, dtype=float)
@@ -60,7 +65,7 @@ def kb_fourier_transform(wavenumber, grid_spacing, kernel_type, kernel_half_widt
     ratio[positive_mask] = np.sinh(positive_root) / positive_root
     negative_root = np.sqrt(-inside[~positive_mask] + 1e-15)
     ratio[~positive_mask] = np.sin(negative_root) / negative_root
-    return (2.0 * kernel_half_width / i0(kernel_beta)) * ratio
+    return 2.0 * kernel_half_width * kaiser_bessel_normalization(kernel_half_width) * ratio
 
 
 # Map each displacement to its shortest periodic representative.
@@ -71,7 +76,7 @@ def wrap_periodic_distances(distance, period_length):
 
 
 # Spread the scattered samples onto the auxiliary grid with the tensor-product KB stencil.
-def spread_samples_to_grid(x_values, y_values, h_values, kernel_type, kernel_half_width, kernel_beta, dx_aux, dy_aux, nx_aux, ny_aux, x_aux, y_aux, domain_length_x, domain_length_y):
+def spread_samples_to_grid(x_values, y_values, h_values, kernel_type, kernel_half_width, kernel_beta, oversample, dx_aux, dy_aux, nx_aux, ny_aux, x_aux, y_aux, domain_length_x, domain_length_y):
     offsets = np.arange(-kernel_half_width, kernel_half_width + 1)
     di_offsets, dj_offsets = np.meshgrid(offsets, offsets, indexing="xy")
     di_offsets = di_offsets.ravel()
@@ -84,8 +89,8 @@ def spread_samples_to_grid(x_values, y_values, h_values, kernel_type, kernel_hal
     y_distance = y_values[:, None] - y_aux[j_indices]
     x_distance = wrap_periodic_distances(x_distance, domain_length_x)
     y_distance = wrap_periodic_distances(y_distance, domain_length_y)
-    x_weights = kaiser_bessel_kernel(x_distance / dx_aux, kernel_type, kernel_half_width, kernel_beta)
-    y_weights = kaiser_bessel_kernel(y_distance / dy_aux, kernel_type, kernel_half_width, kernel_beta)
+    x_weights = kaiser_bessel_kernel(x_distance / dx_aux, kernel_type, kernel_half_width, kernel_beta, oversample)
+    y_weights = kaiser_bessel_kernel(y_distance / dy_aux, kernel_type, kernel_half_width, kernel_beta, oversample)
     weights = h_values[:, None] * x_weights * y_weights
     auxiliary_grid = np.zeros((ny_aux, nx_aux), dtype=float)
     np.add.at(auxiliary_grid, (j_indices.ravel(), i_indices.ravel()), weights.ravel())
@@ -112,13 +117,13 @@ def compute_nufft_coefficients(x_values, y_values, h_values, m_values, n_values,
     mode_limit_y = int(np.max(np.abs(n_values)))
     nx_aux, ny_aux, dx_aux, dy_aux, x_aux, y_aux = build_auxiliary_grid(mode_limit_x, mode_limit_y, domain_length_x, domain_length_y, oversample)
     sample_values = scale_sample_values(h_values, sample_weights)
-    auxiliary_grid = spread_samples_to_grid(x_values, y_values, sample_values, kernel_type, kernel_half_width, kernel_beta, dx_aux, dy_aux, nx_aux, ny_aux, x_aux, y_aux, domain_length_x, domain_length_y)
+    auxiliary_grid = spread_samples_to_grid(x_values, y_values, sample_values, kernel_type, kernel_half_width, kernel_beta, oversample, dx_aux, dy_aux, nx_aux, ny_aux, x_aux, y_aux, domain_length_x, domain_length_y)
     fft_coefficients = np.fft.fft2(auxiliary_grid) / (nx_aux * ny_aux)
     kx_fft = 2.0 * np.pi * np.fft.fftfreq(nx_aux, dx_aux)
     ky_fft = 2.0 * np.pi * np.fft.fftfreq(ny_aux, dy_aux)
     kx_grid, ky_grid = np.meshgrid(kx_fft, ky_fft, indexing="xy")
-    phi_x = kb_fourier_transform(kx_grid, dx_aux, kernel_type, kernel_half_width, kernel_beta)
-    phi_y = kb_fourier_transform(ky_grid, dy_aux, kernel_type, kernel_half_width, kernel_beta)
+    phi_x = kb_fourier_transform(kx_grid, dx_aux, kernel_type, kernel_half_width, kernel_beta, oversample)
+    phi_y = kb_fourier_transform(ky_grid, dy_aux, kernel_type, kernel_half_width, kernel_beta, oversample)
     phi_2d = phi_x * phi_y
     deconvolved_fft = fft_coefficients / np.where(np.abs(phi_2d) > 1e-10, phi_2d, 1.0)
     return extract_target_mode_block(deconvolved_fft, m_values, n_values, nx_aux, ny_aux)

@@ -1,4 +1,5 @@
 # Code_Alps.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # Distributed Alps ENUFFT/CSA sweep driver.
 
 import csv

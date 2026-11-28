@@ -1,4 +1,5 @@
 # Plot_Mountain.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script reads the mountain-wave EMS CSV tables and rebuilds the figure.
 
 import csv

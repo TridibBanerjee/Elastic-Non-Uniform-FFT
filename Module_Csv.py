@@ -1,4 +1,5 @@
 # Module_Csv.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the shared CSV-writing functions for ENUFFT cases.
 
 import csv

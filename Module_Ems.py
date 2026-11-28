@@ -1,4 +1,5 @@
 # Module_Ems.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the reusable elastic mode selection algorithm.
 
 import numpy as np

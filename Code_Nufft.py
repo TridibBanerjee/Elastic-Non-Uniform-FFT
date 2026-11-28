@@ -1,4 +1,5 @@
 # Code_Nufft.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script computes the NUFFT-versus-DFT kernel comparison and writes the scattered terrain samples, Fourier coefficients, and error summaries to CSV.
 
 import numpy as np

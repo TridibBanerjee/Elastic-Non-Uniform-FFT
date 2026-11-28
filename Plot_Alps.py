@@ -1,4 +1,5 @@
 # Plot_Alps.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script rebuilds Alps preprocessing, diagnostics, and pooled sweep figures from local outputs.
 
 import csv

@@ -1,4 +1,5 @@
 # Module_Alps.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This module stores the Alps DEM preprocessing, window geometry, and comparison helpers.
 
 from pathlib import Path

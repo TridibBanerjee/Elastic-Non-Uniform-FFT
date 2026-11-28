@@ -1,4 +1,5 @@
 # Code_Alps_Preprocess.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script builds the local Alps DEM preprocessing archive from SRTM tiles.
 
 import sys

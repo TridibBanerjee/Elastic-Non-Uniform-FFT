@@ -16,7 +16,17 @@ The `PinCFlow-EMS` submodule is a separate project with its own license and main
 
 Please do not disclose security vulnerabilities publicly until they have been reviewed.
 
-To report a vulnerability in ENUFFT, use the private vulnerability reporting of this repository, under Security, Report a vulnerability.
+To report a vulnerability in ENUFFT, contact:
+
+```text
+banerjee@iau.uni-frankfurt.de
+```
+
+Use a subject line such as:
+
+```text
+[ENUFFT security] Vulnerability report
+```
 
 Please include:
 

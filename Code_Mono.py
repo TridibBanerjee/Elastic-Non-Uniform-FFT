@@ -1,4 +1,5 @@
 # Code_Mono.py
+# Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
 # This script computes the monochromatic ENUFFT and CSA sweep and writes details, sparse modes, and summaries to CSV.
 
 import itertools

@@ -74,17 +74,6 @@ def compute_csa_spectrum(x_fa, y_fa, h_fa, x_sa, y_sa, h_sa, m_values, n_values,
     return {"spectrum": spectrum, "selected_modes": selected_modes, "energy_sorted": energy[order]}
 
 
-# Reconstruct sample values from a CSA-style forward-synthesis Fourier spectrum.
-def reconstruct_at_points(spectrum, x_values, y_values, m_values, n_values, domain_length_x, domain_length_y):
-    h_recon = np.zeros(len(x_values), dtype=complex)
-    for m_index, m_mode in enumerate(m_values):
-        k_m = 2.0 * np.pi * m_mode / domain_length_x
-        for n_index, n_mode in enumerate(n_values):
-            l_n = 2.0 * np.pi * n_mode / domain_length_y
-            h_recon += spectrum[m_index, n_index] * np.exp(1j * (k_m * x_values + l_n * y_values))
-    return np.real(h_recon)
-
-
 # Sort non-DC signed Fourier amplitudes in descending order.
 def compute_sorted_spectral_amplitudes(spectrum, m_values, n_values):
     amplitude = np.abs(np.asarray(spectrum)).copy()

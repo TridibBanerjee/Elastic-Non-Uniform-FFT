@@ -7,11 +7,11 @@ from pathlib import Path
 
 import numpy as np
 
+import enufft
+from enufft.windows import in_convex_polygon
+
 from Module_Csa import compute_csa_spectrum, count_signed_nonzero_modes, count_unique_mode_pairs
 from Module_Csv import write_dict_rows_csv
-from Module_Ems import select_sparse_conjugate_modes
-from Module_Helpers import circle_polygon, clip_polygon_to_box, clipped_voronoi_areas, points_in_triangle_mask, polygon_box_intersection_area, triangle_area_2d
-from Module_Nufft import compute_nufft_coefficients
 from Module_Orography import generate_dem_points
 
 
@@ -21,8 +21,7 @@ modes_csv = csv_dir / "Banerjee_2026_Enufft_Mono_Modes.csv"
 summary_csv = csv_dir / "Banerjee_2026_Enufft_Mono_Summary.csv"
 domain_length_km = 30.0
 amplitude_m = 1000.0
-kernel_half_width = 4
-kernel_beta = 2.34
+kernel_width = 8
 mode_min = 1
 random_phase = True
 signal_master_seed = 12345
@@ -36,8 +35,6 @@ ems_w1 = 0.5
 ems_w2 = 0.5
 csa_lambda_fa = 1e-1
 csa_lambda_sa = 1e-6
-circle_radius_ratio = 0.5
-clip_triangle_to_domain = True
 physical_grid = {
     "mode_limit": [4, 6, 8, 10],
     "sample_count": [500, 1000, 2000],
@@ -59,8 +56,7 @@ def build_case(updates=None):
         "domain_length_km": domain_length_km,
         "mode_limit": 8,
         "oversample": 1.5,
-        "kernel_half_width": kernel_half_width,
-        "kernel_beta": kernel_beta,
+        "kernel_width": kernel_width,
         "sample_count": 3500,
         "amplitude_m": amplitude_m,
         "expansion_ratio": 2.0,
@@ -85,7 +81,6 @@ def build_case(updates=None):
         "csa_lambda_fa": csa_lambda_fa,
         "csa_lambda_sa": csa_lambda_sa,
         "csa_sparse_modes": None,
-        "clip_triangle_to_domain": clip_triangle_to_domain,
     }
     if updates is not None:
         case.update(updates)
@@ -110,7 +105,7 @@ def build_main_triangle(case):
 
 # Assign triangle and angular outer-region labels.
 def classify_regions(points, triangle_vertices, center):
-    inside = points_in_triangle_mask(points, triangle_vertices)
+    inside = in_convex_polygon(points, triangle_vertices)
     vertex_angles = np.mod(np.arctan2(triangle_vertices[:, 1] - center[1], triangle_vertices[:, 0] - center[0]), 2.0 * np.pi)
     cuts = np.sort(vertex_angles)
     theta = np.mod(np.arctan2(points[:, 1] - center[1], points[:, 0] - center[0]), 2.0 * np.pi)
@@ -160,48 +155,11 @@ def build_mesh_data(case):
     return {"dem_points": dem_points, "h_dem": h_values, "region_id": region_id, "region_m": region_m, "region_n": region_n, "region_phase": region_phase, "triangle_vertices": triangle_vertices, "center": center}
 
 
-# Return the active ENUFFT support mask and its geometric metadata.
+# Return the active ENUFFT support mask and its analysis window, the whole test domain.
 def get_analysis_mask(case, mesh_data):
-    points = mesh_data["dem_points"]
-    triangle_vertices = mesh_data["triangle_vertices"]
-    length = case["domain_length_km"]
-    clip_triangle = bool(case.get("clip_triangle_to_domain", True))
-    domain_mask = (points[:, 0] >= 0.0) & (points[:, 0] <= length) & (points[:, 1] >= 0.0) & (points[:, 1] <= length)
-    if case["mask_condition"] in {"triangle", "triangle_only"}:
-        triangle_mask = points_in_triangle_mask(points, triangle_vertices)
-        if clip_triangle:
-            triangle_mask = triangle_mask & domain_mask
-            triangle_area_km2 = polygon_box_intersection_area(triangle_vertices, 0.0, length, 0.0, length)
-        else:
-            triangle_area_km2 = triangle_area_2d(triangle_vertices[0], triangle_vertices[1], triangle_vertices[2])
-        return triangle_mask, {"type": "triangle", "area_km2": triangle_area_km2, "vertices": triangle_vertices, "clip_triangle_to_domain": clip_triangle}
-    if case["mask_condition"] == "square":
-        return domain_mask, {"type": "square", "area_km2": length * length}
-    if case["mask_condition"] == "circle":
-        center = np.array([0.5 * length, 0.5 * length], dtype=float)
-        radius = circle_radius_ratio * length
-        distance = np.linalg.norm(points - center, axis=1)
-        return (distance <= radius) & domain_mask, {"type": "circle", "area_km2": np.pi * radius ** 2, "center": center, "radius": radius}
-    raise ValueError(f"Unknown mask condition {case['mask_condition']}")
-
-
-# Compute sample areas as Voronoi cells clipped to the active support.
-def compute_voronoi_weights(x_values, y_values, length_km, mask_info):
-    point_count = len(x_values)
-    support_area_km2 = float(mask_info.get("area_km2", length_km * length_km)) if mask_info is not None else length_km * length_km
-    mask_type = mask_info.get("type") if mask_info is not None else None
-    use_legacy_triangle_fallback = mask_type == "triangle" and not mask_info.get("clip_triangle_to_domain", True)
-    if point_count < 4:
-        if use_legacy_triangle_fallback:
-            return np.ones(point_count, dtype=float) * (length_km * length_km / max(point_count, 1))
-        return np.ones(point_count, dtype=float) * (max(support_area_km2, 1e-12 * length_km * length_km) / max(point_count, 1))
-    support_vertices = np.array([[0.0, 0.0], [length_km, 0.0], [length_km, length_km], [0.0, length_km]], dtype=float)
-    if mask_type == "triangle":
-        support_vertices = np.asarray(mask_info["vertices"], dtype=float) if use_legacy_triangle_fallback else clip_polygon_to_box(mask_info["vertices"], 0.0, length_km, 0.0, length_km)
-    elif mask_type == "circle":
-        support_vertices = circle_polygon(mask_info["center"], mask_info["radius"])
-    weights = clipped_voronoi_areas(x_values, y_values, support_vertices)
-    return weights * (support_area_km2 / np.sum(weights))
+    support = {"triangle": "polygon", "square": "square", "circle": "circle"}[case["mask_condition"]]
+    window = enufft.Window.box(0.0, 0.0, case["domain_length_km"], support, mesh_data["triangle_vertices"])
+    return window.contains(mesh_data["dem_points"]), {"type": case["mask_condition"], "area_km2": window.area, "radius": 0.5 * window.L, "window": window}
 
 
 # Compare the dominant recovered mode with the hidden triangle signal.
@@ -292,12 +250,12 @@ def run_single_configuration(case, mesh_data, csa_reference, include_csa_modes):
     x_values = mesh_data["dem_points"][mask, 0]
     y_values = mesh_data["dem_points"][mask, 1]
     h_values = mesh_data["h_dem"][mask]
-    weights = compute_voronoi_weights(x_values, y_values, case["domain_length_km"], mask_info) if case["weight_type"] == "voronoi" else None
+    weights = enufft.voronoi_weights(x_values, y_values, mask_info["window"]) if case["weight_type"] == "voronoi" else None
     m_values = np.arange(-case["mode_limit"], case["mode_limit"] + 1)
     n_values = np.arange(-case["mode_limit"], case["mode_limit"] + 1)
-    raw_spectrum = compute_nufft_coefficients(x_values, y_values, h_values, m_values, n_values, case["domain_length_km"], case["domain_length_km"], case["oversample"], case["kernel_half_width"], case["kernel_beta"], "optimized", weights)
-    enufft = select_sparse_conjugate_modes(raw_spectrum, m_values, n_values, case["ems_k_min"], case["ems_k_max"] if case["ems_k_max"] is not None else case["mode_limit"], case["ems_alpha_min"], case["ems_alpha_max"], case["ems_delta"], case["ems_w1"], case["ems_w2"])
-    enufft_diag = compute_peak_metrics(enufft["spectrum"], case, mesh_data, np.array([0], dtype=int))
+    raw_spectrum = enufft.nufft(x_values, y_values, h_values, case["mode_limit"], case["mode_limit"], case["domain_length_km"], case["domain_length_km"], kernel="kb", sigma=case["oversample"], w=case["kernel_width"], weights=weights)
+    sparse_spectrum, kept_pairs, ems_result = enufft.select_modes(raw_spectrum, k_max=case["ems_k_max"] if case["ems_k_max"] is not None else case["mode_limit"], k_min=case["ems_k_min"], alpha_min=case["ems_alpha_min"], alpha_max=case["ems_alpha_max"], delta=case["ems_delta"], w1=case["ems_w1"], w2=case["ems_w2"])
+    enufft_diag = compute_peak_metrics(sparse_spectrum, case, mesh_data, np.array([0], dtype=int))
     csa_diag = csa_reference["diag"]
     triangle_case = dict(case)
     triangle_case["mask_condition"] = "triangle"
@@ -305,12 +263,12 @@ def run_single_configuration(case, mesh_data, csa_reference, include_csa_modes):
     triangle_area_km2 = float(triangle_info["area_km2"])
     mask_area_km2 = float(mask_info["area_km2"])
     full_region_counts = np.bincount(mesh_data["region_id"], minlength=4)
-    row = {"mode_limit": case["mode_limit"], "mask": case["mask_condition"], "weight": case["weight_type"], "expansion_ratio": case["expansion_ratio"], "oversample": case["oversample"], "triangle_id": 0, "triangle_orientation": case["triangle_orientation"], "center_offset": case["center_offset"], "uniformity": case["uniformity"], "sample_count": case["sample_count"], "n_mask_points": int(np.sum(mask)), "n_dem_effective_mask": int(np.sum(mask)), "n_csa_fa_points": int(np.sum(csa_reference["fa_mask"])), "n_csa_sa_points": int(np.sum(csa_reference["sa_mask"])), "n_triangle_points": int(np.sum(csa_reference["triangle_mask"])), "n_points_in_triangle": int(np.sum(csa_reference["triangle_mask"])), "n_region_triangle": int(full_region_counts[0]), "n_region_outer_1": int(full_region_counts[1]), "n_region_outer_2": int(full_region_counts[2]), "n_region_outer_3": int(full_region_counts[3]), "triangle_area": triangle_area_km2, "mask_area": mask_area_km2, "k_star_enufft": enufft["k_star"], "k_max_enufft": enufft["k_max"], "n_eff_enufft": enufft["n_eff"], "s_delta_enufft": enufft["s_delta"], "alpha_enufft": enufft["alpha_c"], "max_mode_direction_deviation_deg_enufft": enufft_diag["max_mode_direction_deviation_deg"], "max_peak_amplitude_deviation_enufft": enufft_diag["max_peak_amplitude_deviation"], "max_peak_amplitude_deviation_pct_enufft": enufft_diag["max_peak_amplitude_deviation_pct"], "max_spurious_amplitude_enufft": enufft_diag["max_spurious_amplitude"], "max_mode_direction_deviation_deg_csa": csa_diag["max_mode_direction_deviation_deg"], "max_peak_amplitude_deviation_csa": csa_diag["max_peak_amplitude_deviation"], "max_peak_amplitude_deviation_pct_csa": csa_diag["max_peak_amplitude_deviation_pct"], "max_spurious_amplitude_csa": csa_diag["max_spurious_amplitude"], "enufft_signed_modes_used": count_signed_nonzero_modes(enufft["spectrum"], m_values, n_values), "csa_signed_modes_used": int(csa_reference["n_signed_modes_used"]), "csa_pairs_used": int(csa_reference["n_pairs_used"]), "csa_signed_modes_selected": int(len(csa_reference["selected_modes"]))}
+    row = {"mode_limit": case["mode_limit"], "mask": case["mask_condition"], "weight": case["weight_type"], "expansion_ratio": case["expansion_ratio"], "oversample": case["oversample"], "triangle_id": 0, "triangle_orientation": case["triangle_orientation"], "center_offset": case["center_offset"], "uniformity": case["uniformity"], "sample_count": case["sample_count"], "n_mask_points": int(np.sum(mask)), "n_dem_effective_mask": int(np.sum(mask)), "n_csa_fa_points": int(np.sum(csa_reference["fa_mask"])), "n_csa_sa_points": int(np.sum(csa_reference["sa_mask"])), "n_triangle_points": int(np.sum(csa_reference["triangle_mask"])), "n_points_in_triangle": int(np.sum(csa_reference["triangle_mask"])), "n_region_triangle": int(full_region_counts[0]), "n_region_outer_1": int(full_region_counts[1]), "n_region_outer_2": int(full_region_counts[2]), "n_region_outer_3": int(full_region_counts[3]), "triangle_area": triangle_area_km2, "mask_area": mask_area_km2, "k_star_enufft": ems_result.k_star, "k_max_enufft": ems_result.k_max, "n_eff_enufft": ems_result.n_eff, "s_delta_enufft": ems_result.s_delta, "alpha_enufft": ems_result.alpha_c, "max_mode_direction_deviation_deg_enufft": enufft_diag["max_mode_direction_deviation_deg"], "max_peak_amplitude_deviation_enufft": enufft_diag["max_peak_amplitude_deviation"], "max_peak_amplitude_deviation_pct_enufft": enufft_diag["max_peak_amplitude_deviation_pct"], "max_spurious_amplitude_enufft": enufft_diag["max_spurious_amplitude"], "max_mode_direction_deviation_deg_csa": csa_diag["max_mode_direction_deviation_deg"], "max_peak_amplitude_deviation_csa": csa_diag["max_peak_amplitude_deviation"], "max_peak_amplitude_deviation_pct_csa": csa_diag["max_peak_amplitude_deviation_pct"], "max_spurious_amplitude_csa": csa_diag["max_spurious_amplitude"], "enufft_signed_modes_used": count_signed_nonzero_modes(sparse_spectrum, m_values, n_values), "csa_signed_modes_used": int(csa_reference["n_signed_modes_used"]), "csa_pairs_used": int(csa_reference["n_pairs_used"]), "csa_signed_modes_selected": int(len(csa_reference["selected_modes"]))}
     for region_id, region_name in enumerate(["triangle", "outer_1", "outer_2", "outer_3"]):
         row[f"mode_{region_name}_m"] = int(mesh_data["region_m"][region_id])
         row[f"mode_{region_name}_n"] = int(mesh_data["region_n"][region_id])
         row[f"mode_{region_name}_phase"] = float(mesh_data["region_phase"][region_id])
-    modes_rows = build_modes_rows(case, enufft["spectrum"], "enufft")
+    modes_rows = build_modes_rows(case, sparse_spectrum, "enufft")
     if include_csa_modes:
         csa_case = dict(case)
         csa_case["mask_condition"] = "csa"

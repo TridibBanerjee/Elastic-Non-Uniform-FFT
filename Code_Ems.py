@@ -6,8 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
+import enufft
+
 from Module_Csv import write_ems_modes_csv, write_ems_spectra_csv, write_ems_summary_csv
-from Module_Ems import alpha_max, alpha_min, delta, elastic_mode_selection, k_max, k_min, w1, w2
 
 
 csv_dir = Path("./csv")
@@ -15,6 +16,13 @@ spectra_csv = csv_dir / "Banerjee_2026_Enufft_Ems_Spectra.csv"
 modes_csv = csv_dir / "Banerjee_2026_Enufft_Ems_Modes.csv"
 summary_csv = csv_dir / "Banerjee_2026_Enufft_Ems_Summary.csv"
 j_max = 20
+delta = 0.02
+w1 = 0.5
+w2 = 0.5
+alpha_min = 0.0
+alpha_max = 0.7
+k_min = 1
+k_max = 12
 spectrum_titles = ["Uniform", "Exponential", "Peak", "Step", "Geometric", "Cosine"]
 spectrum_math_labels = [
     r"$E_0$",
@@ -49,12 +57,18 @@ def build_demo_spectra():
     return spectra
 
 
+# Collect the EMS quantities written to the theory tables.
+def ems_diagnostics(ems):
+    n_eff_clip = min(ems.n_eff, ems.k_max)
+    return {"e_sorted": ems.energy, "f_k": ems.fraction, "g": ems.energy[:ems.k_max - 1] / ems.energy[1:ems.k_max], "j_star": ems.energy.size, "j_window": ems.k_max, "sum_e": float(np.sum(ems.energy)), "n_eff": ems.n_eff, "n_eff_clip": n_eff_clip, "n_eff_norm": n_eff_clip / ems.k_max, "s_delta": ems.s_delta, "c": ems.c, "alpha_c": ems.alpha_c, "k_star": ems.k_star, "alpha_c_final": ems.power_retained}
+
+
 # Compute the six EMS theory examples with the shared selection pipeline.
 def run_case():
     case_results = []
     for spectrum in build_demo_spectra():
-        ems = elastic_mode_selection(spectrum["e_values"], k_min, k_max, alpha_min, alpha_max, delta, w1, w2)
-        case_results.append({"title": spectrum["title"], "label": spectrum["label"], "e_values": spectrum["e_values"], "ems": ems})
+        ems = enufft.ems(spectrum["e_values"], k_min, k_max, alpha_min, alpha_max, delta, w1, w2)
+        case_results.append({"title": spectrum["title"], "label": spectrum["label"], "e_values": spectrum["e_values"], "ems": ems_diagnostics(ems)})
     return case_results
 
 

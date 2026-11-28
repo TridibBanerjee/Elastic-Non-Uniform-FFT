@@ -4,385 +4,11 @@
 
 ## Module Files
 
-Shared reusable modules used by one or more ENUFFT ports.
+Shared reusable modules used by one or more ENUFFT ports. The method itself, the NUFFT with its kernels, the analysis windows with their quadrature weights, and EMS, comes from the `enufft` package in [`package/`](package/), documented in [`package/docs/API.md`](package/docs/API.md). Install it with `pip install ./package` before running the scripts. The modules below hold only the case-specific code.
 
 #### `Module_Helpers.py`
 
-Generic helpers shared across ports.
-
-##### Index
-
-| Symbol | Code variable | Value | Purpose |
-|---|---|---|---|
-| $p_q=(x_q,y_q)$ | `points` | - | point coordinates tested by geometry helpers |
-| $\Omega_P$ | `vertices` | - | ordered polygon vertices |
-| $x_{\min},x_{\max},y_{\min},y_{\max}$ | `x_min`, `x_max`, `y_min`, `y_max` | - | rectangular clipping bounds |
-| $\lvert\Omega_P\rvert$ | return of `polygon_area_2d` | - | positive planar polygon area |
-| $\Omega_P\cap B$ | return of `clip_polygon_to_box` | - | polygon clipped to an axis-aligned box $B$ |
-| $\lvert\Omega_P\cap B\rvert$ | return of `polygon_box_intersection_area` | - | clipped polygon area shared by Mono and Alps triangular supports |
-| $v_0,v_1,v_2$ | `triangle_vertices`, `v0`, `v1`, `v2` | - | triangle vertices |
-| $d_1(q),d_2(q),d_3(q)$ | `d1`, `d2`, `d3` | - | signed triangle-edge tests |
-| $M_T(q)$ | return of `points_in_triangle_mask` | boolean mask | triangle membership for each point |
-| $\lvert\Omega_T\rvert$ | return of `triangle_area_2d` | - | positive planar triangle area |
-| $v$ | `value` | `-` | scalar written to disk |
-| $s(v)$ | return value | `%.18e` | scientific-notation string used in CSV files |
-
-##### `polygon_area_2d`
-
-For ordered polygon vertices $p_i=(x_i,y_i)$, the function returns the positive shoelace area
-
-$$
-\lvert\Omega_P\rvert=\frac{1}{2}\lvert\sum_i x_i y_{i+1}-y_i x_{i+1}\rvert,
-$$
-
-with cyclic indexing $p_{N}=p_0$. If fewer than three vertices are supplied, the polygon is degenerate and the area is zero.
-
-##### `clip_polygon_to_box`
-
-The function starts with `clipped = vertices`. The rows of `planes` are the four box inequalities written as
-
-$$
-g(x,y)=a x+b y+c\ge 0.
-$$
-
-| `planes` row | $g(x,y)$ | inequality |
-|---|---|---|
-| `[1, 0, -x_min]` | $x-x_{\min}$ | $x\ge x_{\min}$ |
-| `[-1, 0, x_max]` | $x_{\max}-x$ | $x\le x_{\max}$ |
-| `[0, 1, -y_min]` | $y-y_{\min}$ | $y\ge y_{\min}$ |
-| `[0, -1, y_max]` | $y_{\max}-y$ | $y\le y_{\max}$ |
-
-For one row of `planes`, the code walks the closed polygon edge by edge. The first edge uses the last vertex as `prev`, so the closing edge is included.
-
-$$
-p_{\mathrm{prev}}=(x_{\mathrm{prev}},y_{\mathrm{prev}}),
-\qquad
-p_{\mathrm{curr}}=(x_{\mathrm{curr}},y_{\mathrm{curr}}).
-$$
-
-The edge segment is
-
-$$
-p(t)=p_{\mathrm{prev}}+t(p_{\mathrm{curr}}-p_{\mathrm{prev}}),
-\qquad 0\le t\le 1.
-$$
-
-The code values
-
-$$
-g_{\mathrm{prev}}=a x_{\mathrm{prev}}+b y_{\mathrm{prev}}+c,
-\qquad
-g_{\mathrm{curr}}=a x_{\mathrm{curr}}+b y_{\mathrm{curr}}+c
-$$
-
-are the inequality values at the two edge endpoints. Along the edge,
-
-$$
-\begin{aligned}
-g(p(t))
-&=a[x_{\mathrm{prev}}+t(x_{\mathrm{curr}}-x_{\mathrm{prev}})]
- +b[y_{\mathrm{prev}}+t(y_{\mathrm{curr}}-y_{\mathrm{prev}})]+c\\
-&=g_{\mathrm{prev}}+t(g_{\mathrm{curr}}-g_{\mathrm{prev}}).
-\end{aligned}
-$$
-
-If
-
-$$
-g_{\mathrm{prev}}g_{\mathrm{curr}}<0,
-$$
-
-then the edge has one endpoint with $g<0$ and one endpoint with $g>0$. The new polygon must include the point where this edge meets the current box side, i.e. where $g(p(t))=0$.
-
-$$
-g_{\mathrm{prev}}+t(g_{\mathrm{curr}}-g_{\mathrm{prev}})=0,
-$$
-
-so
-
-$$
-t_{\mathrm{cross}}=\frac{g_{\mathrm{prev}}}{g_{\mathrm{prev}}-g_{\mathrm{curr}}}.
-$$
-
-That gives the appended boundary vertex
-
-$$
-p_{\mathrm{cross}}
-=p_{\mathrm{prev}}
-+t_{\mathrm{cross}}(p_{\mathrm{curr}}-p_{\mathrm{prev}}).
-$$
-
-The second append keeps the current endpoint exactly when it satisfies the active inequality.
-
-$$
-g_{\mathrm{curr}}\ge 0.
-$$
-
-Therefore
-
-$$
-\mathrm{clipped}
-=\Omega_P\cap[x_{\min},x_{\max}]\times[y_{\min},y_{\max}],
-$$
-
-and `polygon_area_2d(clipped)` is the area of the polygon restricted to the analysis domain.
-
-##### `polygon_box_intersection_area`
-
-This helper combines the two previous operations and returns the clipped polygon area:
-
-$$
-A(\Omega_P,B)=\lvert\Omega_P\cap B\rvert.
-$$
-
-Both the ported mono triangular mask and the ported Alps triangular window use this helper for their rectangular-domain intersection areas, so the mask geometry and area normalization follow one shared convention.
-
-##### `points_in_triangle_mask`
-
-The function returns the triangle-membership mask for the supplied points. For a point $p_q=(x_q,y_q)$ and triangle vertices $v_0,v_1,v_2$, the three signed edge tests are
-
-$$
-d_1(q)=\det(p_q-v_1,\ v_0-v_1),
-$$
-
-$$
-d_2(q)=\det(p_q-v_2,\ v_1-v_2),
-$$
-
-and
-
-$$
-d_3(q)=\det(p_q-v_0,\ v_2-v_0),
-$$
-
-where
-
-$$
-\det(a,b)=a_xb_y-a_yb_x.
-$$
-
-The returned mask is
-
-$$
-M_T(q)=
-\begin{cases}
-1, & d_1(q),d_2(q),d_3(q)\ge 0,\\
-1, & d_1(q),d_2(q),d_3(q)\le 0,\\
-0, & \mathrm{otherwise}.
-\end{cases}
-$$
-
-Each determinant is the signed area test for one triangle edge. Points inside the triangle are on the same signed side of all three directed edges, so the three tests have one common sign. Boundary points are included because zero values are accepted.
-
-##### `triangle_area_2d`
-
-The function returns the positive planar area of the triangle.
-
-$$
-\lvert\Omega_T\rvert=\frac{1}{2}\lvert(x_1-x_0)(y_2-y_0)-(y_1-y_0)(x_2-x_0)\rvert.
-$$
-
-This is one half of the absolute signed area $\det(v_1-v_0,v_2-v_0)$.
-
-##### `format_float`
-
-$$
-s(v)=\mathrm{\%.18e}(v).
-$$
-
-The map is purely for stable serialization. A value written to CSV and read back again stays numerically unchanged along this serialization path.
-
-#### `Module_Nufft.py`
-
-Shared ENUFFT pipeline for the irregular-sample Fourier calculation.
-
-##### Index
-
-| Symbol | Code variable | Value | Purpose |
-|---|---|---|---|
-| $x_q,y_q$ | `x_values`, `y_values` | $x_q,y_q\in[0,10)$ km | irregular DEM coordinates |
-| $h_q$ | `h_values` | `-` | sampled terrain heights |
-| $w_q$ | `sample_weights` | `None` | optional quadrature weights |
-| $m,n$ | `m_values`, `n_values` | $m,n=-20,\ldots,20$ | retained Fourier indices, with $m\to x$ and $n\to y$ |
-| $k_m,\ell_n$ | implicit | $2\pi m/10$, $2\pi n/10$ km$^{-1}$ | physical wavenumbers $2\pi m/L_x$ and $2\pi n/L_y$ |
-| $L_x,L_y$ | `domain_length_x`, `domain_length_y` | `10.0`, `10.0` km | periodic domain lengths |
-| $N_{\max,x}^{\mathrm{mode}},N_{\max,y}^{\mathrm{mode}}$ | `mode_limit_x`, `mode_limit_y` | `20`, `20` | retained mode limits |
-| $\sigma$ | `oversample` | `1.5` | oversampling factor |
-| $a$ | `kernel_half_width` | `4` | KB half-width in grid cells |
-| $\beta$ | `kernel_beta` | `2.34` | KB denominator parameter |
-| $\gamma$ | return of `kaiser_bessel_alpha` | optimized `18.5079`, baseline `2.34` | KB numerator parameter |
-| $N_x^{\mathrm{aux}},N_y^{\mathrm{aux}}$ | `nx_aux`, `ny_aux` | `60`, `60` | auxiliary FFT grid sizes |
-| $d_x^{\mathrm{aux}},d_y^{\mathrm{aux}}$ | `dx_aux`, `dy_aux` | `1/6`, `1/6` km | auxiliary grid spacings |
-| $x_i^{\mathrm{aux}},y_j^{\mathrm{aux}}$ | `x_aux`, `y_aux` | $\{0,1/6,\ldots,59/6\}$ km | auxiliary-grid coordinates |
-| $\varphi(\zeta)$ | return of `kaiser_bessel_kernel` | support on $\|\zeta\|\le 4$ | KB spreading kernel |
-| $\Phi(\kappa)$ | return of `kb_fourier_transform` | $\kappa\in[-4\pi,4\pi]$ km$^{-1}$ on retained modes | kernel Fourier transform |
-| $h^{\mathrm{aux}}_{i,j}$ | `auxiliary_grid` | `60 x 60` real grid | spread field on the auxiliary grid |
-| $\hat h^{\mathrm{fft}}_{m,n}$ | `fft_coefficients` | `60 x 60` complex grid | raw auxiliary-grid FFT coefficients |
-| $\hat h^{\mathrm{dft}}_{m,n}$ | `dft_coefficients` | `41 x 41` complex block per terrain | direct irregular-sample Fourier coefficients |
-| $\hat h^{\mathrm{nufft}}_{m,n}$ | return of `compute_nufft_coefficients` | `41 x 41` complex block per terrain | NUFFT approximation on the retained mode block |
-
-##### `build_auxiliary_grid`
-
-$$
-N_x^{\mathrm{aux}}=\max(\lceil 2\sigma N_{\max,x}^{\mathrm{mode}}\rceil,2N_{\max,x}^{\mathrm{mode}},2),
-\qquad
-N_y^{\mathrm{aux}}=\max(\lceil 2\sigma N_{\max,y}^{\mathrm{mode}}\rceil,2N_{\max,y}^{\mathrm{mode}},2),
-$$
-
-followed by even rounding. Then
-
-$$
-d_x^{\mathrm{aux}}=\frac{L_x}{N_x^{\mathrm{aux}}},
-\qquad
-d_y^{\mathrm{aux}}=\frac{L_y}{N_y^{\mathrm{aux}}},
-\qquad
-x_i^{\mathrm{aux}}=i\,d_x^{\mathrm{aux}},
-\qquad
-y_j^{\mathrm{aux}}=j\,d_y^{\mathrm{aux}}.
-$$
-
-##### `scale_sample_values`
-
-If weights are present,
-
-$$
-h_q^\ast=h_q\frac{w_q}{\sum_r w_r}Q,
-$$
-
-so that
-
-$$
-\frac{1}{Q}\sum_q h_q^\ast=\frac{\sum_q w_q h_q}{\sum_q w_q}.
-$$
-
-If weights are absent, $h_q^\ast=h_q$.
-
-##### `kaiser_bessel_alpha`
-
-$$
-\gamma=
-\begin{cases}
-\pi\sqrt{(2a)^2(\beta/\pi)^2-0.8}, & \text{optimized},\\
-\beta, & \text{baseline}.
-\end{cases}
-$$
-
-##### `kaiser_bessel_kernel`
-
-For the grid-distance variable $\zeta$,
-
-$$
-\varphi(\zeta)=
-\begin{cases}
-\dfrac{1}{I_0(\beta)}I_0[\gamma\sqrt{1-(\zeta/a)^2}], & |\zeta|\le a,\\
-0, & |\zeta|>a.
-\end{cases}
-$$
-
-##### `kb_fourier_transform`
-
-For wavenumber $\kappa$ and grid spacing $d_\kappa$,
-
-$$
-\Phi(\kappa)=\frac{2a}{I_0(\beta)}\frac{\sinh(\sqrt{\gamma^2-(a\kappa d_\kappa)^2})}{\sqrt{\gamma^2-(a\kappa d_\kappa)^2}},
-$$
-
-with the usual $\sin(s)/s$ continuation when $\gamma^2-(a\kappa d_\kappa)^2<0$.
-
-##### `wrap_periodic_distances`
-
-The displacement $\delta$ is mapped to its shortest periodic representative in
-
-$$
-[-\frac{L}{2},\frac{L}{2}].
-$$
-
-This is applied separately with $L=L_x$ and $L=L_y$.
-
-##### `spread_samples_to_grid`
-
-Each irregular sample contributes
-
-$$
-h_q^\ast\,
-\varphi(\frac{x_q-x_i^{\mathrm{aux}}}{d_x^{\mathrm{aux}}})
-\varphi(\frac{y_q-y_j^{\mathrm{aux}}}{d_y^{\mathrm{aux}}})
-$$
-
-to every stencil node $(i,j)$ in the support square $[-a,a]^2$. After accumulation,
-
-$$
-h^{\mathrm{aux}}_{i,j}\leftarrow h^{\mathrm{aux}}_{i,j}\frac{N_x^{\mathrm{aux}}N_y^{\mathrm{aux}}}{Q}.
-$$
-
-##### `extract_target_mode_block`
-
-For each retained $(m,n)$,
-
-$$
-i_{\mathrm{wrap}}=m\bmod N_x^{\mathrm{aux}},
-\qquad
-j_{\mathrm{wrap}}=n\bmod N_y^{\mathrm{aux}},
-$$
-
-and
-
-$$
-\hat h_{m,n}^{\mathrm{deconv}}=F[j_{\mathrm{wrap}},i_{\mathrm{wrap}}].
-$$
-
-##### `compute_nufft_coefficients`
-
-The following coefficient pipeline is evaluated:
-
-$$
-h_q \rightarrow h_q^\ast \rightarrow h^{\mathrm{aux}}_{i,j}
-\rightarrow \hat h^{\mathrm{fft}}_{m,n}
-\rightarrow \hat h^{\mathrm{nufft}}_{m,n},
-$$
-
-with
-
-$$
-\hat h^{\mathrm{fft}}_{m,n}=\frac{1}{N_x^{\mathrm{aux}}N_y^{\mathrm{aux}}}\mathrm{FFT2}(h^{\mathrm{aux}}_{i,j}),
-$$
-
-and
-
-$$
-\hat h^{\mathrm{nufft}}_{m,n}=
-\frac{\hat h^{\mathrm{fft}}_{m,n}}{\Phi(k_m)\Phi(\ell_n)}.
-$$
-
-The returned array keeps first index $m$ and second index $n$.
-
-##### `compute_nufft_for_kernels`
-
-At fixed $\{x_q,y_q,h_q\}$ and fixed retained mode block, the code evaluates
-
-$$
-\hat h_{m,n}^{\mathrm{nufft,opt}},
-\qquad
-\hat h_{m,n}^{\mathrm{nufft,base}}
-$$
-
-by repeating `compute_nufft_coefficients` over the kernel list.
-
-##### `compute_direct_dft_coefficients`
-
-For each retained $(m,n)$,
-
-$$
-k_m=\frac{2\pi m}{L_x},
-\qquad
-\ell_n=\frac{2\pi n}{L_y},
-$$
-
-and
-
-$$
-\hat h_{m,n}^{\mathrm{dft}}=\frac{1}{Q}\sum_{q=1}^{Q}h_q^\ast e^{-i(k_m x_q+\ell_n y_q)}.
-$$
+`format_float(value)` writes a float with 18 significant digits, so that saved tables recover the same floating-point value.
 
 #### `Module_Csa.py`
 
@@ -500,14 +126,6 @@ and stores the resulting coefficients as $\hat h_{m,n}^{\mathrm{csa}}$. If `spar
 
 $$
 S_{\mathrm{CSA}}=2\max(\max_m\lvert m\rvert,\max_n\lvert n\rvert).
-$$
-
-##### `reconstruct_at_points`
-
-The forward-synthesis reconstruction is
-
-$$
-h^{\mathrm{rec}}(x_q,y_q)=\Re\sum_{m,n}\hat h_{m,n}^{\mathrm{csa}}e^{i(k_mx_q+\ell_ny_q)}.
 $$
 
 ##### `compute_sorted_spectral_amplitudes`
@@ -858,129 +476,6 @@ $$
 J^{\star},\quad J_{\mathrm{window}},\quad \sum_j E_{(j)},\quad N_{\mathrm{eff}},\quad S_{\delta},\quad \mathcal C,\quad \alpha_C,\quad K^{\star},\quad \alpha_C^{\mathrm{final}}.
 $$
 
-#### `Module_Ems.py`
-
-Shared, case-agnostic elastic-mode-selection logic.
-
-##### Index
-
-| Symbol | Code variable | Value | Purpose |
-|---|---|---|---|
-| $\delta$ | `delta` | `0.02` | exponential gap-similarity scale |
-| $w_1,w_2$ | `w1`, `w2` | `0.5`, `0.5` | EMS blend weights |
-| $\alpha_{\min},\alpha_{\max}$ | `alpha_min`, `alpha_max` | `0.0`, `0.7` | lower and upper cumulative-power bounds |
-| $K_{\min},K_{\max}$ | `k_min`, `k_max` | `1`, `12` | admissible retained-count bounds |
-| $E_{(j)}$ | `e_values`, `e_sorted` | `-` | unordered input spectrum and its descending reorder |
-| $J^{\star}$ | `j_star` | `-` | total number of available spectral entries |
-| $J_{\mathrm{window}}$ | `j_window` | `-` | comparison window $\min(J^{\star},K_{\max})$ |
-| $G_j$ | `g` | `-` | local gap ratio $E_{(j)}/E_{(j+1)}$ over the comparison window |
-| $\vartheta(K)$ | `f_k` | `-` | cumulative power fraction |
-| $N_{\mathrm{eff}}$ | `n_eff` | `-` | participation-ratio effective mode count |
-| $N_{\mathrm{eff}}^{\mathrm{clip}}$ | `n_eff_clip` | `-` | participation-ratio count clipped at $K_{\max}$ |
-| $S_{\delta}$ | `s_delta` | `-` | neighbor-similarity score |
-| $\mathcal C$ | `c` | `-` | blended EMS control variable |
-| $\alpha_C$ | `alpha_c` | `-` | target cumulative power fraction |
-| $K^{\star}$ | `k_star` | `-` | retained EMS mode count |
-| $\alpha_C^{\mathrm{final}}$ | `alpha_c_final` | `-` | realized cumulative power fraction at $K^{\star}$ |
-| $\mathcal P_{\pm}$ | `mode_pairs` | non-DC conjugate representatives | paired signed modes used by the Fourier selector |
-| $E_{m,n}^{\pm}$ | `energy` | - | paired energy $\lvert\hat h_{m,n}\rvert^2+\lvert\hat h_{-m,-n}\rvert^2$ |
-
-##### `elastic_mode_selection`
-
-Given any nonnegative spectrum $\{E_j\}_{j=1}^{J^{\star}}$, the function first sorts it in descending order as $E_{(j)}$ and computes
-
-$$
-N_{\mathrm{eff}}=\frac{(\sum_{j=1}^{J^{\star}}E_{(j)})^2}{\sum_{j=1}^{J^{\star}}E_{(j)}^2},
-\qquad
-N_{\mathrm{eff}}^{\mathrm{clip}}=\min(N_{\mathrm{eff}},K_{\max}).
-$$
-
-It then restricts the local gap analysis to
-
-$$
-J_{\mathrm{window}}=\min(J^{\star},K_{\max})
-$$
-
-and forms
-
-$$
-G_j=\frac{E_{(j)}}{E_{(j+1)}},
-\qquad
-j=1,\ldots,J_{\mathrm{window}}-1,
-$$
-
-together with
-
-$$
-S_{\delta}=
-\begin{cases}
-\dfrac{1}{J_{\mathrm{window}}-1}\sum_{j=1}^{J_{\mathrm{window}}-1}\exp[-\dfrac{G_j-1}{\delta}], & J_{\mathrm{window}}>1,\\
-1, & J_{\mathrm{window}}=1.
-\end{cases}
-$$
-
-The blended control variable is
-
-$$
-\mathcal C=w_1\frac{N_{\mathrm{eff}}^{\mathrm{clip}}}{K_{\max}}+w_2S_{\delta},
-$$
-
-which sets the target cumulative power fraction
-
-$$
-\alpha_C=\alpha_{\min}+(\alpha_{\max}-\alpha_{\min})\mathcal C.
-$$
-
-Next, the cumulative fraction is
-
-$$
-\vartheta(K)=\frac{\sum_{j=1}^{K}E_{(j)}}{\sum_{j=1}^{J^{\star}}E_{(j)}},
-\qquad
-K=1,\ldots,J^{\star}.
-$$
-
-The retained count is chosen from the admissible set
-
-$$
-\mathcal K=\{K\in\{K_{\min},\ldots,K_{\max}\}:\vartheta(K)\ge \alpha_C\}.
-$$
-
-If $\mathcal K$ is nonempty, then
-
-$$
-K^{\star}=\min \mathcal K.
-$$
-
-If no admissible $k$ satisfies the target, the function falls back to
-
-$$
-K^{\star}=K_{\max}.
-$$
-
-Finally, the realized cumulative fraction is
-
-$$
-\alpha_C^{\mathrm{final}}=\vartheta(K^{\star}).
-$$
-
-##### `select_sparse_conjugate_modes`
-
-For a two-dimensional Fourier block $\hat h_{m,n}$, the function first keeps one non-DC representative from each conjugate pair.
-
-$$
-\mathcal P_{\pm}=\{(m,n):m>0\ \mathrm{or}\ (m=0\ \mathrm{and}\ n>0)\}.
-$$
-
-The Parseval-pair energy is
-
-$$
-E_{m,n}^{\pm}=
-\lvert\hat h_{m,n}\rvert^2
-+\lvert\hat h_{-m,-n}\rvert^2.
-$$
-
-The same EMS rule used by `elastic_mode_selection` chooses $K^\star$ from the sorted pair energies. The returned sparse spectrum writes both $\hat h_{m,n}$ and $\hat h_{-m,-n}$ for each retained representative, so the reconstructed field remains real-valued and the retained energy follows the two-sided Parseval accounting. If the total pair energy is zero, the function returns an all-zero sparse block and $K^\star=0$.
-
 #### `Module_Plot_Template.py`
 
 Reusable plotting-format helper.
@@ -1045,8 +540,7 @@ Shared Alps DEM preprocessing, local-window geometry, and per-triangle compariso
 | $N_{\max}^{\mathrm{mode}}$ | `n_modes` | `32` for `80.0` km cells | maximum signed Fourier mode index |
 | $\eta$ | `window_expansion` | `2.0` | square/circle/triangle support expansion factor |
 | $\sigma$ | `oversample` | `1.5` | ENUFFT auxiliary-grid oversampling |
-| $a$ | `kernel_half_width` | `4` | Kaiser-Bessel half-width in auxiliary grid cells |
-| $\beta$ | `kernel_beta` | `2.34` | Kaiser-Bessel denominator parameter |
+| $w$ | `kernel_width` | `8` | Kaiser-Bessel kernel width in auxiliary grid cells, with the Beatty shape |
 | $S_{\mathrm{CSA}}$ | `csa_sparse_modes` | `2 * n_modes` when omitted | CSA signed sparse-mode limit |
 
 ##### `require_preprocessed_dem`
@@ -1397,18 +891,6 @@ $$
 
 The function stores $h'_q$, triangle ids, triangle means, and triangle sample counts.
 
-##### `points_in_triangle_mask`
-
-For triangle vertices $v_0,v_1,v_2$ and point $p_q$, the signed edge tests are
-
-$$
-d_1(q)=\det(p_q-v_1,v_0-v_1),\quad
-d_2(q)=\det(p_q-v_2,v_1-v_2),\quad
-d_3(q)=\det(p_q-v_0,v_2-v_0).
-$$
-
-With tolerance $\epsilon=10^{-10}\max(\Delta x_T,\Delta y_T,1)^2$, the point is inside if the tests do not contain both a value below $-\epsilon$ and a value above $\epsilon$.
-
 ##### `split_window_strategy`
 
 The function maps a name such as `circle_edge_aligned` to the pair `(edge_aligned, circle)`.
@@ -1431,7 +913,7 @@ It is used to decide whether the current ENUFFT support can reuse its CSA window
 
 ##### `get_analysis_window`
 
-For one triangle, `get_analysis_window` builds the local support. The square support has side lengths $L_x^{\mathrm{loc}}=L_y^{\mathrm{loc}}=\eta E$, where $E$ is the larger triangle extent in the chosen local frame. The returned local coordinates are the inputs to the ENUFFT and CSA Fourier fits.
+For one triangle, `get_analysis_window` returns `enufft.Window.around` of the triangle, with the alignment and support of the window strategy and the support clipped to the DEM extent, together with the mask `window.contains` of the DEM points. The window is the local support below. The square support has side lengths $L_x^{\mathrm{loc}}=L_y^{\mathrm{loc}}=\eta E$, where $E$ is the larger triangle extent in the chosen local frame. The returned local coordinates are the inputs to the ENUFFT and CSA Fourier fits.
 
 For edge-aligned windows, points are rotated by the longest-edge angle $\theta$.
 
@@ -1462,28 +944,6 @@ $$
 
 where $h=\eta E/2$. Thus a triangular Alps support uses the same clipped-support convention as the ported mono triangular mask: samples are selected by the local square window intersected with the triangle, and `polygon_box_intersection_area` provides the matching intersection area for Voronoi weighting and reported support area. The Fourier basis remains rectangular on $L_x^{\mathrm{loc}}\times L_y^{\mathrm{loc}}$.
 
-##### `points_to_window_coordinates`
-
-For unrotated windows, the local coordinates are
-
-$$
-x_q^{\mathrm{loc}}=x_q-x_0,\qquad y_q^{\mathrm{loc}}=y_q-y_0.
-$$
-
-For edge-aligned windows, the same translation is applied after the rotation stored in the window dictionary.
-
-##### `local_window_coordinates`
-
-This is the masked form of `points_to_window_coordinates`.
-
-$$
-\{(x_q^{\mathrm{loc}},y_q^{\mathrm{loc}}):M_q=1\}
-\leftarrow
-\{(x_q,y_q):M_q=1\}.
-$$
-
-It keeps the local coordinates aligned with the filtered height array used by ENUFFT and CSA.
-
 ##### `xy_to_lonlat`
 
 The inverse projection for arrays is
@@ -1505,18 +965,6 @@ y=R_\oplus(\phi-\phi_0),
 $$
 
 returned as Python floats for tick and label placement.
-
-##### `compute_local_voronoi_weights`
-
-The quadrature weights assign a regular support grid to the nearest DEM sample. If $c_q$ grid cells belong to sample $q$, the weight is normalized as
-
-$$
-w_q=c_q\frac{\lvert D\rvert}{N_{\mathrm{grid}}},
-\qquad
-\sum_q w_q=\lvert D\rvert.
-$$
-
-For triangle and circle supports, the regular grid is clipped to the active support before nearest-neighbour ownership is counted. For triangle supports, the normalization area is the clipped polygon area $\lvert T_{\mathrm{loc}}\cap B_{\mathrm{loc}}\rvert$, so the grid mask and the area normalization describe the same geometric support.
 
 ##### `compute_wave_direction`
 

@@ -13,7 +13,7 @@ ENUFFT is a framework that computes local Fourier coefficients directly from irr
 
 ## Overview
 
-Two reusable compute cores are provided. Quadrature-based Fourier coefficients from irregular terrain samples are evaluated by `Module_Nufft.py`. Any nonnegative spectrum is compressed into an adaptive retained mode count by `Module_Ems.py`. These cores are combined by the case drivers with geometry, preprocessing, comparison, and figure-construction code for the synthetic NUFFT check, the EMS theory panels, the monochromatic unstructured-cell test, the Alpine SRTM sweep, and the mountain-wave EMS extraction.
+Two reusable compute cores are provided by the `enufft` package in [`package/`](package/). Quadrature-based Fourier coefficients from irregular terrain samples on an analysis window are evaluated by `enufft.nufft`, and any nonnegative spectrum is compressed into an adaptive retained mode count by `enufft.ems`. The case drivers at the repository root combine these cores with the test geometry, preprocessing, comparison, and figure-construction code for the synthetic NUFFT check, the EMS theory panels, the monochromatic unstructured-cell test, the Alpine SRTM sweep, and the mountain-wave EMS extraction.
 
 ## Installable Python Package
 
@@ -23,7 +23,7 @@ The ENUFFT compute core is also available as an installable Python package:
 pip install enufft
 ```
 
-The package source lives in [`package/`](package/), with API notes in [`package/docs/API.md`](package/docs/API.md). It exposes the polygon NUFFT workflow, Elastic Mode Selection, sparse conjugate-mode reconstruction, and direct DFT validation routines without changing the research scripts at the repository root.
+The package source lives in [`package/`](package/), with API notes in [`package/docs/API.md`](package/docs/API.md). It provides the NUFFT with Kaiser-Bessel, exponential-of-semicircle, Gaussian and B-spline kernels, the analysis windows with their clipped Voronoi weights, and Elastic Mode Selection. The research scripts at the repository root import it, so install it first with `pip install ./package`.
 
 ### EMS Core
 
@@ -91,10 +91,10 @@ $$
 K^\star=
 \min(K_{\max},
 \max[K_{\min},
-\min\{K:\vartheta(K)\ge\alpha_C\}]).
+\min\lbrace K:\vartheta(K)\ge\alpha_C\rbrace]).
 $$
 
-This rule is implemented in `Module_Ems.py` by `elastic_mode_selection`. For Fourier coefficient blocks, signed non-DC modes are first grouped by `select_sparse_conjugate_modes` into physical conjugate pairs $g=\{\pm(m,n)\}$, with pair energy
+This rule is implemented by `enufft.ems`. For Fourier coefficient blocks, signed non-DC modes are first grouped by `enufft.select_modes` into physical conjugate pairs $g=\lbrace\pm(m,n)\rbrace$, with pair energy
 
 $$
 E_{m,n}^{\pm}=\lvert\hat h_{m,n}\rvert^2+\lvert\hat h_{-m,-n}\rvert^2.
@@ -113,8 +113,10 @@ $$
 from irregular DEM samples
 
 $$
-\{x_q,y_q,h_q\}_{q=1}^{Q}.
+\lbrace x_q,y_q,h_q\rbrace_{q=1}^{Q}.
 $$
+
+The patch is a square analysis window around a mesh cell, centred on the cell and optionally rotated to its longest edge, and the samples are those in its support, which is the whole square, the cell or the inscribed circle. The quadrature weights are uniform or the areas of the Voronoi cells of the samples, clipped to the support.
 
 The continuous coefficient convention is taken from the manuscript
 
@@ -122,31 +124,23 @@ $$
 \hat h_{m,n}=
 \frac{1}{|D|}
 \int_0^{L_x}\int_0^{L_y}
-h(x,y)\exp[-i(k_mx+\ell_ny)]\,dy\,dx,
+h(x,y)\exp[-i(k_mx+\ell_ny)]\ dy\ dx,
 \qquad
 k_m=\frac{2\pi m}{L_x},
 \qquad
 \ell_n=\frac{2\pi n}{L_y}.
 $$
 
-The same signed complex convention is evaluated by the code. Optional quadrature weights are first converted to a sample-mean normalization
-
-$$
-h_q^\ast=
-\begin{cases}
-h_q, & w_q\ \mathrm{absent},\\
-h_q\dfrac{w_q}{\sum_r w_r}Q, & w_q\ \mathrm{present},
-\end{cases}
-$$
-
-so that the weighted and unweighted coefficient formula can be written as
+The same signed complex convention is evaluated by the code with the quadrature weights $w_q$,
 
 $$
 \hat h_{m,n}^{\mathrm{DFT}}=
-\frac{1}{Q}
-\sum_{q=1}^{Q}h_q^\ast
-\exp[-i(k_mx_q+\ell_ny_q)].
+\frac{1}{A}
+\sum_{q=1}^{Q}w_qh_q
+\exp[-i(k_mx_q+\ell_ny_q)],
 $$
+
+where $w_q=1$ and $A=Q$ without weights, and $A=\sum_qw_q$ with weights.
 
 An even auxiliary grid is built by the accelerated path with
 
@@ -174,45 +168,35 @@ d_x^{\mathrm{aux}}=\frac{L_x}{N_x^{\mathrm{aux}}},
 d_y^{\mathrm{aux}}=\frac{L_y}{N_y^{\mathrm{aux}}}.
 $$
 
-Samples are spread with the dimensionless Kaiser-Bessel kernel
+Samples are spread with a compact kernel $\varphi$ of half width $a$ in auxiliary-grid cells, which vanishes for $\lvert\zeta\rvert>a$. The default is the Kaiser-Bessel kernel
 
 $$
-\varphi(\zeta)=
-\begin{cases}
-\dfrac{1}{2a}I_0[\gamma\sqrt{1-(\zeta/a)^2}], & |\zeta|\le a,\\
-0, & |\zeta|>a.
-\end{cases}
+\varphi(\zeta)=\frac{1}{2a}I_0[\gamma\sqrt{1-(\zeta/a)^2}],
+\qquad
+\lvert\zeta\rvert\le a,
 $$
 
-Here $a$ is the half width in auxiliary-grid cells, and the normalization $1/(2a)$ is that of Beatty et al. (2005). The optimized kernel used in the paper cases has the shape parameter of Beatty et al. (2005),
+with the normalization $1/(2a)$ and the shape parameter of Beatty et al. (2005),
 
 $$
 \gamma=\pi\sqrt{(2a)^2\left(1-\frac{1}{2\sigma}\right)^2-0.8},
 $$
 
-with $\sigma$ the oversampling factor. For the baseline comparison, $\gamma=\beta=2.34$ is set. The spread field is
+with $\sigma$ the oversampling factor. The exponential of semicircle, Gaussian and B-spline kernels are also available. The spread field is
 
 $$
 \tilde h_{j,i}=
-\sum_{q=1}^{Q}h_q^\ast
+\sum_{q=1}^{Q}w_qh_q
 \varphi(\frac{x_q-x_i^{\mathrm{aux}}}{d_x^{\mathrm{aux}}})
 \varphi(\frac{y_q-y_j^{\mathrm{aux}}}{d_y^{\mathrm{aux}}}),
 $$
 
-with periodic shortest-distance wrapping in each direction and compact support supplied by $\varphi$. The grid-space normalization is then applied as
-
-$$
-\tilde h_{j,i}
-\leftarrow
-\tilde h_{j,i}
-\frac{N_x^{\mathrm{aux}}N_y^{\mathrm{aux}}}{Q}.
-$$
+with periodic wrapping in each direction and compact support supplied by $\varphi$.
 
 A standard FFT is then used to obtain
 
 $$
 \hat{\tilde h}_{m,n}=
-\frac{1}{N_x^{\mathrm{aux}}N_y^{\mathrm{aux}}}
 \mathrm{FFT2}(\tilde h)_{m,n}.
 $$
 
@@ -221,7 +205,7 @@ Deconvolution is performed by division through the grid-space Fourier transform 
 $$
 \hat h_{m,n}^{\mathrm{NUFFT}}=
 \frac{\hat{\tilde h}_{m,n}}
-{\Phi(k_m)\Phi(\ell_n)}.
+{A\Phi(k_m)\Phi(\ell_n)}.
 $$
 
 For a wavenumber $\kappa$ and matching auxiliary spacing $d_\kappa$, the transform used by the code is
@@ -233,7 +217,7 @@ $$
 {\sqrt{\gamma^2-(a\kappa d_\kappa)^2}},
 $$
 
-where the factor $2a\cdot1/(2a)=1$ comes from the normalization of $\varphi$, with the usual $\sin(s)/s$ continuation when the square-root argument is negative. Only the requested signed modes are kept in the final returned block
+where the factor $2a\cdot1/(2a)=1$ comes from the normalization of $\varphi$, with the usual $\sin(s)/s$ continuation when the square-root argument is negative. For the other kernels, $\Phi$ is computed by Gauss-Legendre quadrature of $\varphi$. Only the requested signed modes are kept in the final returned block
 
 $$
 -M_x\le m\le M_x,
@@ -269,6 +253,6 @@ The `PinCFlow-EMS` submodule is a separate project with its own license. See the
 
 The remaining documentation is split into three short references. Shared numerical routines are in Modules. Case drivers and data flow are in Code. Figure-construction helpers are in Plot.
 
-- [Modules](readme_modules.md): shared helper, NUFFT, CSA, EMS, Alps, CSV, and plotting-template modules.
+- [Modules](readme_modules.md): shared helper, CSA, Alps, CSV, and plotting-template modules.
 - [Code](readme_code.md): case-driver implementation, Alps distributed-task logic, and compute data flow.
 - [Plot](readme_plot.md): figure-construction drivers and plotting helper implementation.

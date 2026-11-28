@@ -284,9 +284,8 @@ Case-level compute driver for the first ENUFFT example.
 | $r_{\mathrm{seed}}$ | `random_seed` | `42` | random seed for the fixed DEM realization |
 | $\rho_{\mathrm{case}}$ | `dem_distribution` | `moderate` | chosen DEM sampling density case |
 | $\sigma$ | `sigma` | `1.5` | oversampling factor |
-| $a$ | `kernel_half_width` | `4` | KB half-width |
-| $\beta$ | `kernel_beta` | `2.34` | KB denominator parameter |
-| $\{\mathrm{opt},\mathrm{base}\}$ | `kernel_types` | `optimized`, `baseline` | two kernel choices |
+| $w$ | `kernel_width` | `8` | KB kernel width in auxiliary grid cells |
+| $\{\mathrm{opt},\mathrm{base}\}$ | `kernels` | `optimized`, `baseline` | `enufft.kernel("kb")` with the Beatty shape, and with the fixed shape $\gamma=2.34$ |
 | $\mathcal J$ | `terrain_specs` | `Multi-peak`, `Meandering ridge`, `Basin and peaks` | fixed terrain cases in the comparison |
 | $x_q,y_q$ | `x_dem`, `y_dem` | $x_q,y_q\in[0,10)$ km | sampled coordinates |
 | $h_q^{(j)}$ | `h_dem` | three fixed cases, each shifted to $h_q^{(j)}\ge 0$ | sampled terrain for case $j$ |
@@ -413,7 +412,7 @@ $$
 
 ##### `run_case`
 
-The function evaluates the shared EMS algorithm from `Module_Ems.py` on each local theory spectrum, so each case produces
+The function evaluates the shared EMS algorithm `enufft.ems` on each local theory spectrum, so each case produces
 
 $$
 \{E_{(j)},\vartheta(j),G_j,N_{\mathrm{eff}},S_{\delta},\mathcal C,\alpha_C,K^{\star},\alpha_C^{\mathrm{final}}\}.
@@ -454,8 +453,7 @@ Case-level compute driver for the monochromatic ENUFFT and CSA sweep.
 | $\rho_{\mathrm{DEM}}$ | `dem_distribution` | `mono_ridge` | DEM sampling density from `Module_Orography.py` |
 | $Q$ | `sample_count` | `500`, `1000`, `2000` | irregular DEM sample count |
 | $\sigma$ | `oversample` | `1.25`, `1.5`, `2.0` | ENUFFT auxiliary-grid oversampling |
-| $a$ | `kernel_half_width` | `4` | KB stencil half-width |
-| $\beta$ | `kernel_beta` | `2.34` | KB denominator parameter |
+| $w$ | `kernel_width` | `8` | KB kernel width in auxiliary grid cells, with the Beatty shape |
 | $\eta$ | `expansion_ratio` | `1.0`, `1.5`, `2.0` | square-to-triangle size ratio |
 | $\theta_T$ | `triangle_orientation` | `0`, `60`, `120`, `180`, `240`, `300` deg | triangle rotation |
 | $\Delta y/L$ | `center_offset` | `-0.211`, `-0.077`, `0.0` | vertical triangle-centre offset |
@@ -463,7 +461,6 @@ Case-level compute driver for the monochromatic ENUFFT and CSA sweep.
 | $v_0,v_1,v_2$ | `triangle_vertices` | from `build_main_triangle` | triangle vertices used for the region partition |
 | $c=(x_c,y_c)$ | `center` | from `build_main_triangle` | centre used as the angular origin |
 | $\Omega=[0,L]\times[0,L]$ | `domain_mask` | square analysis domain | base domain used before any triangle or circle restriction |
-| $\Omega_T^\Omega=\Omega_T\cap\Omega$ | `clipped_vertices` | inside `get_analysis_mask` | triangle support clipped to the square analysis domain |
 | $M_T(q)$ | `inside` | boolean | triangle membership mask |
 | $\alpha_i$ | `vertex_angles`, `cuts` | three sorted angles | directions from the centre to the three triangle vertices |
 | $\theta_q$ | `theta`, `theta_shifted` | - | direction of point $q$ before and after wrap-safe shifting |
@@ -475,7 +472,6 @@ Case-level compute driver for the monochromatic ENUFFT and CSA sweep.
 | $\alpha_{\min},\alpha_{\max}$ | `ems_alpha_min`, `ems_alpha_max` | `0.0`, `0.7` | EMS cumulative-power bounds |
 | $\lambda_{\mathrm{FA}},\lambda_{\mathrm{SA}}$ | `csa_lambda_fa`, `csa_lambda_sa` | `1e-1`, `1e-6` | CSA regularization parameters |
 | $S_{\mathrm{CSA}}$ | `csa_sparse_modes` | `2 * mode_limit` when `None` | signed CSA mode count retained after FA ranking |
-| $b_{\Omega T}$ | `clip_triangle_to_domain` | `True` | use $\Omega_T\cap\Omega$ instead of the raw triangle for triangle-only ENUFFT and CSA SA |
 | $\mathcal P$ | `physical_grid` | `1944` physical setups | Cartesian product of physical sweep parameters |
 | $\mathcal A$ | `algorithm_grid` | `18` algorithm choices | Cartesian product of mask, weight, and oversampling choices |
 | $\lvert\Omega_T^\Omega\rvert,\lvert\mathcal W\rvert$ | `triangle_area`, `mask_area` | km$^2$ in CSV rows | clipped-triangle and analysis-support areas |
@@ -485,7 +481,7 @@ Case-level compute driver for the monochromatic ENUFFT and CSA sweep.
 
 ##### `build_case`
 
-The function creates the default parameter dictionary and applies one sweep update. The default case contains the physical field constants, ENUFFT parameters, EMS parameters, CSA parameters, and the triangle-domain clipping switch $b_{\Omega T}=\mathrm{True}$. In the sweep, `build_case` is called once for each
+The function creates the default parameter dictionary and applies one sweep update. The default case contains the physical field constants, ENUFFT parameters, EMS parameters, and CSA parameters. In the sweep, `build_case` is called once for each
 
 $$
 p\in\mathcal P,
@@ -631,50 +627,16 @@ The function combines the triangle geometry, DEM cloud, region labels, region mo
 The ENUFFT support $\mathcal W$ is one of
 
 $$
-\mathcal W_T=
-\begin{cases}
-\Omega_T\cap\Omega, & b_{\Omega T}=\mathrm{True},\\
-\Omega_T, & b_{\Omega T}=\mathrm{False},
-\end{cases}
+\mathcal W_T=\Omega_T\cap\Omega,
 \qquad
 \mathcal W_S=[0,L]\times[0,L],
 \qquad
 \mathcal W_C=\{(x,y)\in\Omega:\lVert(x,y)-(\frac{L}{2},\frac{L}{2})\rVert_2\le0.5L\}.
 $$
 
-The square-domain mask inside the function is
+The function builds `enufft.Window.box(0, 0, L, support, triangle)` over the whole test domain $\Omega=[0,L]^2$, with the support `polygon` (the triangle), `square` or `circle`, and returns the point mask `window.contains` together with the support area $\lvert\mathcal W\rvert$, the circle radius $0.5L$ and the window. The triangle area is that of the clipped triangle, $\lvert\Omega_T\cap[0,L]^2\rvert$.
 
-$$
-M_\Omega(q)=
-\begin{cases}
-1, & 0\le x_q\le L\ \mathrm{and}\ 0\le y_q\le L,\\
-0, & \mathrm{otherwise}.
-\end{cases}
-$$
-
-For the triangle case, `get_analysis_mask` first computes the raw triangle mask $M_T(q)$. When $b_{\Omega T}=\mathrm{True}$, the returned point mask is $M_T(q)M_\Omega(q)$ and the returned area is the clipped triangle-box area
-
-$$
-\lvert\Omega_T^\Omega\rvert=\lvert T\cap[0,L]^2\rvert.
-$$
-
-When $b_{\Omega T}=\mathrm{False}$, the returned point mask is the raw $M_T(q)$ and the returned area is $\lvert\Omega_T\rvert$. This gives a direct legacy comparison mode while keeping the support decision in one function.
-
-##### `compute_voronoi_weights`
-
-A regular `96 x 96` support grid is built over $\Omega$ and then clipped to any additional support restriction in $\mathcal W$. For the triangle case, the grid membership test uses the raw triangle vertices because the grid itself already lies in $\Omega$. The area factor is $\lvert\Omega_T^\Omega\rvert$ when $b_{\Omega T}=\mathrm{True}$ and $\lvert\Omega_T\rvert$ when $b_{\Omega T}=\mathrm{False}$. Each retained grid cell centre is assigned to its nearest irregular point, so if point $q$ owns $c_q$ grid cells,
-
-$$
-\tilde w_q=c_q\frac{\lvert\mathcal W\rvert}{N_{\mathrm{grid}}},
-$$
-
-with a small positive floor. The final weights are normalized as
-
-$$
-w_q=\tilde w_q\frac{\lvert\mathcal W\rvert}{\sum_r\tilde w_r},
-\qquad
-\sum_q w_q=\lvert\mathcal W\rvert.
-$$
+The Voronoi weights of `run_single_configuration` are `enufft.voronoi_weights`, the areas of the Voronoi cells of the masked samples clipped to $\mathcal W$ and scaled to $\sum_q w_q=\lvert\mathcal W\rvert$.
 
 ##### `compute_peak_metrics`
 
@@ -704,15 +666,13 @@ $$
 
 ##### `compute_csa_reference`
 
-With $b_{\Omega T}=\mathrm{True}$, the CSA FA support is the full square and the SA support is the clipped triangle.
+The CSA FA support is the full square and the SA support is the clipped triangle.
 
 $$
 \mathcal W_{\mathrm{FA}}=[0,L]\times[0,L],
 \qquad
 \mathcal W_{\mathrm{SA}}=\Omega_T\cap[0,L]\times[0,L].
 $$
-
-With $b_{\Omega T}=\mathrm{False}$, the SA support is $\Omega_T$.
 
 For Mono, `Code_Mono.py` calls the shared CSA module with `chunk_size=None`, so the FA and SA normal equations are assembled as whole sample clouds. The shared module can use chunking for larger future cases without changing the normal equations being solved. The returned object stores $\hat h_{m,n}^{\mathrm{csa}}$, selected signed modes, selected conjugate-pair count, signed nonzero count, and CSA peak diagnostics once per physical setup.
 
@@ -737,7 +697,7 @@ $$
 
 then applies EMS to the raw ENUFFT spectrum to get a sparse conjugate-pair block. It computes ENUFFT peak diagnostics against the hidden triangle mode, attaches the CSA diagnostics already computed for the same physical setup, and returns one detail row, one summary row, and sparse mode rows. CSA mode rows are written only once per physical setup because CSA does not depend on the ENUFFT mask, ENUFFT weighting rule, or ENUFFT oversampling factor.
 
-The stored `triangle_area` column follows the active support. It is $\lvert\Omega_T^\Omega\rvert$ when $b_{\Omega T}=\mathrm{True}$ and $\lvert\Omega_T\rvert$ when $b_{\Omega T}=\mathrm{False}$.
+The stored `triangle_area` column is the clipped triangle area $\lvert\Omega_T\cap[0,L]^2\rvert$.
 
 ##### `build_parameter_combinations`
 

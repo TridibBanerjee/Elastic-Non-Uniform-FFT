@@ -32,6 +32,8 @@ export OPENBLAS_NUM_THREADS=1
 export NUMEXPR_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1
 export PYTHONUNBUFFERED=1
+# The scripts import the enufft package from ./package/src.
+export PYTHONPATH="${PWD}/package/src${PYTHONPATH:+:${PYTHONPATH}}"
 
 module load python3/2023.01-gcc-11.2.0
 
@@ -52,7 +54,8 @@ import numpy
 import scipy
 import matplotlib
 import PIL
-print("Python dependency check OK", flush=True)
+import enufft
+print("Python dependency check OK, enufft", enufft.__version__, flush=True)
 PY
 
 if [ ! -f ./srtm_alps/alps_dem_processed.npz ]; then

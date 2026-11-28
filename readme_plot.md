@@ -23,7 +23,6 @@ Plot driver for the Alps preprocessing composite and pooled parameter-sweep summ
 | $\mathcal T_{\mathrm{term}}$ | `terminal_only_requested` | boolean | branch selector for terminal-summary output |
 | $\mathcal L_{\mathrm{term}}$ | `terminal_true_values`, `terminal_false_values` | accepted flag values | parser vocabulary for terminal-summary mode |
 | $\mathcal S_{\mathrm{term}}$ | return of `make_terminal_store` | Physical, CSA, Square, Triangle, Circle, ENUFFT pooled | pooled terminal metric store |
-| $C_{\mathrm{method}}$ | `method_color` | ENUFFT `#0072b2`, CSA `#4d4d4d` | method colors |
 | $C_{\mathrm{summary}}$ | `summary_method_colors` | CSA, Square, Tri., Circle colors | pooled sweep colors |
 | $R_\oplus$ | `earth_radius_km` | `6371.0` km | map projection radius |
 | $\Delta_{\mathrm{R2B5}}$ | `icon_r2b5_effective_dx_km` | `78.90625` km | reference ICON-style mesh spacing |
@@ -80,18 +79,6 @@ O_1\tau,\ O_2\tau,\ O_3\tau\ \mathrm{exist}.
 $$
 
 It also applies `is_current_proxy_tag`, which excludes partially written outputs and stale no-`dx` outputs.
-
-##### `load_case`
-
-For one complete tag $\tau$, the function reads scalar rows, the one summary row, and sorted spectra. It attaches
-
-$$
-\{a_j^{\mathrm{ENUFFT}}\}_{j=1}^{R},
-\qquad
-\{a_j^{\mathrm{CSA}}\}_{j=1}^{R}
-$$
-
-to each triangle row and reconstructs the centroid vector from `centroid_x` and `centroid_y`.
 
 ##### `read_spectra_csv`
 
@@ -392,43 +379,6 @@ For each triangle polygon and direction angle, this function calls `hatch_segmen
 ##### `set_lonlat_axes`
 
 Given projected axis limits, longitude ticks $\lambda_k$ and latitude ticks $\phi_k$ are projected with `lonlat_to_xy`. Only ticks whose projected coordinates lie inside the map limits are displayed.
-
-##### `full_metric`
-
-For a per-triangle scalar row set, the function builds a full mesh vector
-
-$$
-z_r=
-\begin{cases}
-\mathrm{row}[k], & r\ \mathrm{appears\ in\ the\ CSV},\\
-\mathrm{NaN}, & \mathrm{otherwise}.
-\end{cases}
-$$
-
-This vector can be attached directly to a `PolyCollection`.
-
-##### `plot_diagnostics`
-
-For one already loaded tag $\tau$, this helper rebuilds the six-panel diagnostic figure.
-
-$$
-\text{relative RMSE histogram }(\sqrt{V_{\mathrm{true}}}>1\,\mathrm{m}),\quad
-\text{sorted amplitudes},\quad
-K^\star,\quad
-\theta_{\mathrm{ENUFFT}},\quad
-\theta_{\mathrm{CSA}},\quad
-\sigma^2\text{ maps}.
-$$
-
-`Banerjee_2026_Enufft_Alps_Diagnostics*.png` and `.pdf` are written when the helper is called from code. The helper is no longer called by the fixed `main` driver.
-
-The RMSE histogram uses raw scalar values, while the sorted-amplitude panel uses
-
-$$
-\tilde a_j,\quad a_j^{10},\quad a_j^{90}
-$$
-
-from the per-triangle curves. The map panels expand CSV scalars to full mesh arrays with `full_metric`.
 
 ##### `plot_pooled_sweep_summary`
 

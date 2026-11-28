@@ -22,7 +22,6 @@ label_size = 8
 legend_size = 8
 tick_size = 7
 annotation_size = 7
-cell_annotation_size = 5
 
 
 # Figure size in inches at the full text width for a given height in inches.

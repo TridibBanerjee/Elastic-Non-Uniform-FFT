@@ -1,6 +1,6 @@
 # Plot_Alps.py
 # Dr. T. Banerjee, banerjee@iau.uni-frankfurt.de
-# This script rebuilds Alps preprocessing, diagnostics, and pooled sweep figures from local outputs.
+# This script rebuilds Alps preprocessing and pooled sweep figures from local outputs.
 
 import csv
 import json
@@ -43,7 +43,7 @@ from Module_Alps import (
     window_strategies,
     xy_to_lonlat,
 )
-from Module_Plot_Template import mm, apply_james_style, save_png_and_pdf, paper_figsize, title_size, label_size, tick_size, annotation_size, cell_annotation_size
+from Module_Plot_Template import mm, apply_james_style, save_png_and_pdf, paper_figsize, title_size, label_size, tick_size, annotation_size
 
 
 csv_dir = Path("./csv")
@@ -51,7 +51,6 @@ figure_dir = Path("./figures")
 per_triangle_prefix = "Banerjee_2026_Enufft_Alps_PerTriangle"
 summary_prefix = "Banerjee_2026_Enufft_Alps_Summary"
 spectra_prefix = "Banerjee_2026_Enufft_Alps_Spectra"
-sweep_summary_prefix = "Banerjee_2026_Enufft_Alps_SweepSummary"
 earth_radius_km = 6371.0
 alps_r2b5_target_dx_km = 80.0
 icon_grid_n = 2
@@ -68,20 +67,15 @@ target_stage_nx = 560
 fallback_cell_size = 80.0
 
 
-method_color = {"enufft": "#0072b2", "csa": "#4d4d4d", "truth": "#262626"}
 summary_method_colors = {"CSA": "#4d4d4d", "Square": "#0072b2", "Tri.": "#009e73", "Circle": "#d55e00"}
-method_hatches = {"enufft": "", "csa": "////"}
 summary_method_hatches = {"CSA": "////", "Square": "", "Tri.": "\\\\\\\\", "Circle": "...."}
-method_markers = {"enufft": "o", "csa": "s"}
 summary_method_markers = {"CSA": "s", "Square": "o", "Tri.": "^", "Circle": "D"}
-method_spread_hatches = {"enufft": "", "csa": "////"}
 summary_method_spread_hatches = {"CSA": "////", "Square": "", "Tri.": "\\\\\\\\", "Circle": "...."}
 combined_legend_handler = {tuple: HandlerTuple(ndivide=1, pad=0.0)}
 terminal_true_values = {"--terminal_only", "--terminal-only", "--terminal_only=true", "--terminal-only=true"}
 terminal_false_values = {"--terminal_only=false", "--terminal-only=false"}
 
 
-terrain_cmap = LinearSegmentedColormap.from_list("alps_james_terrain", [(0.00, "#f4f2ee"), (0.15, "#d8e2d0"), (0.34, "#7baa70"), (0.52, "#d2c56d"), (0.70, "#c77b4c"), (0.88, "#9d4b3d"), (1.00, "#f3eee3")])
 direction_cmap = LinearSegmentedColormap.from_list("alps_james_direction", [(0.00, "#f7f5f0"), (0.25, "#c8b783"), (0.50, "#3d5a80"), (0.75, "#8fa58f"), (1.00, "#f7f5f0")])
 variance_cmap = LinearSegmentedColormap.from_list("alps_james_variance", [(0.00, "#1f2528"), (0.20, "#344f5c"), (0.42, "#5f8f8a"), (0.66, "#c3aa65"), (0.84, "#e7d8a6"), (1.00, "#fbf6e8")])
 kstar_cmap = LinearSegmentedColormap.from_list("alps_james_kstar", [(0.00, "#f7f5f0"), (0.20, "#e2cf8f"), (0.45, "#c77b4c"), (0.70, "#933a35"), (1.00, "#3b1715")])
@@ -151,20 +145,6 @@ def discover_tags(pattern=f"{per_triangle_prefix}_*.csv"):
         if summary_path.exists() and spectra_path.exists():
             tags.append(tag)
     return tags
-
-
-# Load one run and attach sorted spectral amplitudes.
-def load_case(tag):
-    per_triangle_path, summary_path, spectra_path = paths_for_tag(tag)
-    rows = read_csv_rows(per_triangle_path)
-    summary = read_csv_rows(summary_path)[0]
-    spectra = read_spectra_csv(spectra_path)
-    for row in rows:
-        tri_num = int(row["tri_num"])
-        row["centroid"] = [float(row["centroid_x"]), float(row["centroid_y"])]
-        row["sorted_amplitudes_en"] = spectra.get((tri_num, "enufft"), [])
-        row["sorted_amplitudes_csa"] = spectra.get((tri_num, "csa"), [])
-    return rows, summary
 
 
 # Read compact sorted-amplitude spectra from CSV.
@@ -659,168 +639,6 @@ def set_lonlat_axes(axis, dem_data, x_limits, y_limits):
     axis.set_xticklabels(x_labels)
     axis.set_yticks(y_ticks)
     axis.set_yticklabels(y_labels)
-
-
-# Expand per-triangle scalar metrics onto the full mesh.
-def full_metric(mesh, rows, key):
-    values = np.full(len(mesh["triangles"]), np.nan, dtype=float)
-    for row in rows:
-        values[int(row["tri_num"])] = float(row[key])
-    return values
-
-
-# Draw the single-run Alps diagnostic figure.
-def plot_diagnostics(rows, mesh, dem_data, tag):
-    if not rows:
-        return
-    csa_available = any(bool(row.get("csa_valid", False)) for row in rows)
-    vertices = mesh["vertices"]
-    triangles = mesh["triangles"]
-    polygons = [vertices[triangle] for triangle in triangles]
-    centroids = np.array([vertices[triangle].mean(axis=0) for triangle in triangles])
-    x_limits = (float(vertices[:, 0].min()), float(vertices[:, 0].max()))
-    y_limits = (float(vertices[:, 1].min()), float(vertices[:, 1].max()))
-    rel_en = np.array([row["rel_rmse_en"] for row in rows], dtype=float)
-    rel_csa = np.array([row["rel_rmse_csa"] for row in rows], dtype=float)
-    k_star = np.array([row["K_star"] for row in rows], dtype=float)
-    csa_pairs = np.array([row["csa_pairs_used"] for row in rows], dtype=float)
-    full_k = full_metric(mesh, rows, "K_star")
-    full_dir_en = np.mod(full_metric(mesh, rows, "dom_dir_en"), 180.0)
-    full_dir_csa = np.mod(full_metric(mesh, rows, "dom_dir_csa"), 180.0)
-    full_true_var = full_metric(mesh, rows, "true_var")
-    full_var_en = full_metric(mesh, rows, "var_en")
-    full_var_csa = full_metric(mesh, rows, "var_csa")
-    figure = plt.figure(figsize=paper_figsize(142 * 0.8218 * mm))
-    outer = figure.add_gridspec(3, 1, height_ratios=[0.86, 1.0, 1.0], hspace=0.30)
-    top_grid = outer[0].subgridspec(1, 2, width_ratios=[1.0, 1.0], wspace=0.18)
-    dir_grid = outer[1].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.12)
-    var_grid = outer[2].subgridspec(1, 4, width_ratios=[1.0, 1.0, 1.0, 0.045], wspace=0.12)
-    axis_hist = figure.add_subplot(top_grid[0, 0])
-    axis_decay = figure.add_subplot(top_grid[0, 1])
-    all_rel_parts = [rel_en[np.isfinite(rel_en)]]
-    if csa_available:
-        all_rel_parts.append(rel_csa[np.isfinite(rel_csa)])
-    all_rel = np.concatenate(all_rel_parts)
-    hist_upper = max(1.05, float(np.nanpercentile(all_rel, 95)) * 1.25)
-    bins = np.linspace(0.0, hist_upper, 24)
-    hist_series = [(rel_en, "enufft", rf"ENUFFT {np.nanmedian(rel_en):.2f}")]
-    if csa_available:
-        hist_series.append((rel_csa, "csa", rf"CSA {np.nanmedian(rel_csa):.2f}"))
-    handles = []
-    labels = []
-    for values, key, label in hist_series:
-        handle, hist_label = plot_hatched_histogram(axis_hist, values, bins, method_color[key], method_hatches[key], label)
-        handles.append(handle)
-        labels.append(hist_label)
-    axis_hist.set_title("Relative RMSE", pad=3)
-    axis_hist.set_xlabel(r"RMSE/$\sigma_h$")
-    axis_hist.set_ylabel("Count")
-    axis_hist.grid(True, axis="y", alpha=0.28, linestyle=":", linewidth=0.6)
-    if handles:
-        axis_hist.legend(handles, labels, frameon=False, loc="upper right", handler_map=combined_legend_handler, handlelength=2.2, handleheight=1.05)
-    sorted_en = [np.asarray(row["sorted_amplitudes_en"], dtype=float) for row in rows if len(row["sorted_amplitudes_en"])]
-    sorted_csa = [np.asarray(row["sorted_amplitudes_csa"], dtype=float) for row in rows if bool(row.get("csa_valid", False)) and len(row["sorted_amplitudes_csa"])]
-    n_show = min(30, min(len(row) for row in sorted_en))
-    if csa_available and sorted_csa:
-        n_show = min(n_show, min(len(row) for row in sorted_csa))
-    ranks = np.arange(1, n_show + 1)
-    decay_series = [(np.array([row[:n_show] for row in sorted_en], dtype=float), "enufft", method_color["enufft"], rf"ENUFFT median $K^{{\star}}$={np.median(k_star):.1f}")]
-    if csa_available and sorted_csa:
-        finite_pairs = csa_pairs[np.isfinite(csa_pairs)]
-        pairs_label = np.median(finite_pairs) if finite_pairs.size else np.nan
-        decay_series.append((np.array([row[:n_show] for row in sorted_csa], dtype=float), "csa", method_color["csa"], rf"CSA median pairs={pairs_label:.1f}"))
-    decay_handles = []
-    decay_labels = []
-    for values, key, color, label in decay_series:
-        low = np.percentile(values, 10, axis=0)
-        high = np.percentile(values, 90, axis=0)
-        median = np.median(values, axis=0)
-        hatch = method_spread_hatches[key]
-        marker = method_markers[key]
-        plot_hatched_spread(axis_decay, ranks, low, high, color, hatch)
-        axis_decay.plot(ranks, median, color=color, lw=1.5, marker=marker, markersize=3.0, markerfacecolor=color, markeredgecolor=color, markeredgewidth=0.7, markevery=decay_markevery(ranks), label="_nolegend_", zorder=3)
-        handle, decay_label = combined_line_patch_handle(color, hatch, label, marker=marker, lw=1.5, fill_alpha=0.0, hatch_color=spread_hatch_color(color))
-        decay_handles.append(handle)
-        decay_labels.append(decay_label)
-    axis_decay.set_title("Sorted Amplitudes", pad=3)
-    axis_decay.set_xlabel("Signed mode rank")
-    axis_decay.set_ylabel(r"$|\hat{h}_{mn}|$ [m]")
-    axis_decay.set_yscale("log")
-    axis_decay.grid(True, axis="y", alpha=0.28, linestyle=":", linewidth=0.6)
-    if decay_handles:
-        axis_decay.legend(decay_handles, decay_labels, frameon=False, loc="upper right", handler_map=combined_legend_handler, handlelength=2.2, handleheight=1.05)
-    axis_k = figure.add_subplot(dir_grid[0, 0])
-    axis_de = figure.add_subplot(dir_grid[0, 1])
-    axis_dc = figure.add_subplot(dir_grid[0, 2])
-    caxis_dir = figure.add_subplot(dir_grid[0, 3])
-    axis_vt = figure.add_subplot(var_grid[0, 0])
-    axis_ve = figure.add_subplot(var_grid[0, 1])
-    axis_vc = figure.add_subplot(var_grid[0, 2])
-    caxis_var = figure.add_subplot(var_grid[0, 3])
-    for axis in [axis_k, axis_de, axis_dc, axis_vt, axis_ve, axis_vc]:
-        axis.set_xlim(*x_limits)
-        axis.set_ylim(*y_limits)
-        axis.set_aspect("equal")
-        set_lonlat_axes(axis, dem_data, x_limits, y_limits)
-    for axis in [axis_k, axis_de, axis_dc]:
-        axis.set_anchor("S")
-    for axis in [axis_vt, axis_ve, axis_vc]:
-        axis.set_anchor("N")
-    axis_k.pcolormesh(dem_data["x_km"], dem_data["y_km"], dem_data["elev"], cmap=terrain_cmap, shading="nearest", vmin=0, vmax=3600, rasterized=True, alpha=0.72)
-    axis_k.add_collection(PolyCollection(polygons, facecolors="none", edgecolors="#f8f6ef", linewidths=0.35, alpha=0.82))
-    for index, center in enumerate(centroids):
-        if np.isfinite(full_k[index]):
-            axis_k.text(center[0], center[1], f"{int(full_k[index])}", fontsize=cell_annotation_size, ha="center", va="center", color="#111111")
-    axis_k.set_title(r"ENUFFT $K^{\star}$", pad=2)
-    axis_k.set_ylabel("Latitude")
-    direction_norm = Normalize(vmin=0.0, vmax=180.0, clip=True)
-    coll_de = PolyCollection(polygons, array=np.ma.masked_invalid(full_dir_en), cmap=direction_cmap, norm=direction_norm, edgecolors="0.55", linewidth=0.25)
-    coll_dc = PolyCollection(polygons, array=np.ma.masked_invalid(full_dir_csa), cmap=direction_cmap, norm=direction_norm, edgecolors="0.55", linewidth=0.25)
-    axis_de.add_collection(coll_de)
-    axis_dc.add_collection(coll_dc)
-    domain_scale = max(x_limits[1] - x_limits[0], y_limits[1] - y_limits[0])
-    add_direction_hatching(axis_de, polygons, full_dir_en, domain_scale)
-    add_direction_hatching(axis_dc, polygons, full_dir_csa, domain_scale)
-    axis_de.set_title("ENUFFT Direction", pad=2)
-    axis_dc.set_title("CSA Direction" if csa_available else "CSA Direction skipped", pad=2)
-    colorbar_dir = figure.colorbar(coll_dc, cax=caxis_dir)
-    colorbar_dir.set_ticks([0.0, 45.0, 90.0, 135.0, 180.0])
-    colorbar_dir.set_label("Degrees")
-    all_var_parts = [np.array([row["true_var"] for row in rows], dtype=float), np.array([row["var_en"] for row in rows], dtype=float)]
-    if csa_available:
-        all_var_parts.append(np.array([row["var_csa"] for row in rows], dtype=float))
-    all_var = np.concatenate(all_var_parts)
-    all_var = all_var[np.isfinite(all_var) & (all_var > 0.0)]
-    vmin = max(float(np.percentile(all_var, 5)), 1e-2)
-    vmax = max(float(np.percentile(all_var, 95)), vmin * 10.0)
-    var_norm = LogNorm(vmin=vmin, vmax=vmax, clip=True)
-    coll_vt = PolyCollection(polygons, array=np.ma.masked_invalid(full_true_var), cmap=variance_cmap, norm=var_norm, edgecolors="0.55", linewidth=0.25)
-    coll_ve = PolyCollection(polygons, array=np.ma.masked_invalid(full_var_en), cmap=variance_cmap, norm=var_norm, edgecolors="0.55", linewidth=0.25)
-    coll_vc = PolyCollection(polygons, array=np.ma.masked_invalid(full_var_csa), cmap=variance_cmap, norm=var_norm, edgecolors="0.55", linewidth=0.25)
-    axis_vt.add_collection(coll_vt)
-    axis_ve.add_collection(coll_ve)
-    axis_vc.add_collection(coll_vc)
-    axis_vt.set_title("Physical Variance", pad=2)
-    axis_ve.set_title("ENUFFT Variance", pad=2)
-    axis_vc.set_title("CSA Variance" if csa_available else "CSA Variance skipped", pad=2)
-    axis_vt.set_xlabel("Longitude")
-    axis_ve.set_xlabel("Longitude")
-    axis_vc.set_xlabel("Longitude")
-    axis_vt.set_ylabel("Latitude")
-    colorbar_var = figure.colorbar(coll_vc, cax=caxis_var)
-    colorbar_var.set_label(r"m$^2$")
-    for axis in [axis_de, axis_dc, axis_ve, axis_vc]:
-        axis.set_yticklabels([])
-    for axis in [axis_k, axis_de, axis_dc]:
-        axis.set_xticklabels([])
-    figure.subplots_adjust(left=0.055, right=0.985, bottom=0.07, top=0.96)
-    figure.canvas.draw()
-    match_colorbar_height(caxis_dir, axis_dc)
-    match_colorbar_height(caxis_var, axis_vc)
-    output_path = alps_figure_path(f"Banerjee_2026_Enufft_Alps_Diagnostics{tag}")
-    save_png_and_pdf(figure, output_path)
-    plt.close(figure)
-    return output_path
 
 
 # Draw the pooled Alps sweep summary figure.

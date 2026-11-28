@@ -748,6 +748,144 @@ $$
 
 and the number of valid configurations plus the median ENUFFT and CSA direction errors are printed.
 
+#### `Code_Alps_Grid.py`
+
+Case-level preprocessing driver for the Alps grid of the mountain-wave EMS test.
+
+##### Index
+
+| Symbol | Code variable | Value | Purpose |
+|---|---|---|---|
+| $\mathcal T$ | `tile_dir` | `./srtm_alps/tiles_hgt` | SRTM source tiles, one arc-second |
+| $\mathcal D$ | `output_npz` | `./srtm_alps/alps_aeqd_200x200.npz` | AEQD cell means |
+| | `lat_range`, `lon_range` | `(44, 49)`, `(5, 16)` | tiles read, in degrees north and east |
+| $\varphi_c,\lambda_c$ | `center_lat`, `center_lon` | `46.5`, `10.5` | centre of the projection, in degrees |
+| $L$ | `side_km` | `544.4` km | side of the square domain |
+| $N$ | `cell_count` | `200` | cells per side |
+| $n$ | `tile_samples` | `3600` | samples per tile side without the shared edge |
+| $R$ | `earth_radius_km` | `6371.0` km | Earth radius, from `Module_Alps` |
+
+##### `progress`
+
+One progress message is written and flushed immediately.
+
+##### `source_tile_dir`
+
+`./srtm_alps/tiles_hgt` is returned unless one positional tile directory is supplied. More than one positional argument is rejected.
+
+##### `aeqd_xy`
+
+For the latitude $\varphi$ and the longitude $\lambda$, with $\Delta\lambda=\lambda-\lambda_c$, the angular distance from the centre is
+
+$$
+c=\arccos\left(\sin\varphi_c\sin\varphi+\cos\varphi_c\cos\varphi\cos\Delta\lambda\right),
+$$
+
+and the azimuthal equidistant coordinates are
+
+$$
+x=\frac{Rc}{\sin c}\cos\varphi\sin\Delta\lambda,\qquad y=\frac{Rc}{\sin c}\left(\cos\varphi_c\sin\varphi-\sin\varphi_c\cos\varphi\cos\Delta\lambda\right).
+$$
+
+The argument of the arccos is clipped to $[-1,1]$, and $Rc/\sin c$ is evaluated as $R/\mathrm{sinc}(c/\pi)$, which equals $R$ at the centre.
+
+##### `accumulate_tile`
+
+Each tile is used without its south row and east column, which the neighbouring tiles share. The sample in row $r$ and column $q$ of the tile with the south-west corner $(\varphi_t,\lambda_t)$ lies at
+
+$$
+\varphi=\varphi_t+1-\frac{r}{n},\qquad \lambda=\lambda_t+\frac{q}{n},
+$$
+
+and falls into the cell
+
+$$
+i=\left\lfloor\frac{y+L/2}{\Delta}\right\rfloor,\qquad j=\left\lfloor\frac{x+L/2}{\Delta}\right\rfloor,\qquad \Delta=\frac{L}{N},
+$$
+
+with the row $i=0$ in the south and the column $j=0$ in the west. Samples outside $0\le i,j<N$ are dropped. The heights and counts are added sample by sample in the order of the tile rows. The floor of the quotient puts a sample on a cell boundary, such as the central meridian $x=0$, into the cell east or north of it.
+
+##### `main`
+
+The 55 tiles of $\mathcal T$ are read with `read_srtm_tile`, the cell means are the summed heights over the counts, and $\mathcal D$ is written with `elev_mean`, `count`, `L`, `lat0` and `lon0`. The domain, the range of the counts and the range of the cell means are printed.
+
+#### `Run_Mountain.jl`
+
+Case-level PinCFlow.jl driver for the mountain-wave EMS simulation, after `ems_test.jl` by F. Jochum. It runs in the Julia environment of `Project.toml`, which pins PinCFlow.jl 5.0.1. The Alps case reads $\mathcal D$ of `Code_Alps_Grid.py`.
+
+```bash
+julia --project -e 'using Pkg; Pkg.instantiate()'
+julia --project Run_Mountain.jl
+julia --project Run_Mountain.jl alps
+```
+
+##### Index
+
+| Symbol | Code variable | Value | Purpose |
+|---|---|---|---|
+| $n_x,n_y,n_z$ | `x_size`, `y_size`, `z_size` | `20`, `20`, `10` | model grid |
+| $L_x,L_y,L_z$ | `lx`, `ly`, `lz` | `200`, `200`, `10` km, or $L$ of $\mathcal D$ for the Alps | domain lengths |
+| $h_0$ | `h0` | `1000` m | maximum height of the background |
+| $\lambda_0$ | `2 * l0` | `20000` m | largest unresolved wavelength |
+| $r_\lambda$ | `rl` | `5` | factor between the large and small scales |
+| $u_0$ | `u0` | `10` $\mathrm{m\ s^{-1}}$ | initial zonal wind |
+| $N_\mu$ | `wave_modes` | `10`, or `51` for the Alps | number of modes |
+| $\mathcal D$ | `alps_data` | `./srtm_alps/alps_aeqd_200x200.npz` | AEQD cell means of the Alps |
+| $\mathcal H$ | `output_file` | `Banerjee_2026_Enufft_MountainWaveEms.h5`, `Banerjee_2026_Enufft_MountainWaveEmsAlps.h5` | HDF5 output, written every 60 s |
+| | `filter_type`, `filter_order` | `BoxFilter`, `3` | MS-GWaM filter |
+| $K_{\min},K_{\max}$ | `minimum_mode_count`, `maximum_mode_count` | `0`, $N_\mu$ | EMS mode-count bounds |
+| $\alpha_{\min},\alpha_{\max}$ | `minimum_power_fraction`, `maximum_power_fraction` | `0.99`, `1.0` | EMS power bounds |
+
+##### Alps modes
+
+The wavenumbers of an $r_x\times r_y$ block of $\mathcal D$ are those of `fftfreq`, with the Nyquist entries at $-1/2$. One index is kept per conjugate pair, together with the self-conjugate indices, whose $k$ and $\ell$ are both $0$ or Nyquist, and the mean $(0,0)$ is dropped. For $r_x=r_y=10$, this leaves $51$ modes, $48$ pairs with the weight $w_\mu=2$ and $3$ self-conjugate modes with $w_\mu=1$.
+
+##### Alps orography
+
+The elevation $h$ of $\mathcal D$ is multiplied by
+
+$$
+W(x,y)=\frac{1}{4}\left[1+\cos\left(\frac{2\pi x}{L_x}\right)\right]\left[1+\cos\left(\frac{2\pi y}{L_y}\right)\right],
+$$
+
+which vanishes on the periodic domain boundary. The resolved height $h_{\mathrm b}$ of a model cell is the mean of its $r_x\times r_y$ samples of $Wh$, and the amplitude of mode $\mu$ is
+
+$$
+\lvert h_{\mathrm w,\mu}\rvert=\frac{w_\mu\lvert F_\mu\rvert}{r_xr_y},
+$$
+
+where $F_\mu$ is the FFT coefficient of the deviations $Wh-h_{\mathrm b}$ in that cell.
+
+##### `resolved_topography`
+
+For the idealized case,
+
+$$
+h_{\mathrm b}=
+\begin{cases}
+\dfrac{h_0}{4}\left[1+\cos\left(\dfrac{2\pi}{r_\lambda\lambda_0}\sqrt{x^2+y^2}\right)\right], & x^2+y^2\le\dfrac{r_\lambda^2\lambda_0^2}{4},\\
+0, & \mathrm{otherwise}.
+\end{cases}
+$$
+
+For the Alps, the function returns $h_{\mathrm b}$ of the model cell that contains $(x,y)$.
+
+##### `unresolved_topography`
+
+For the idealized case, mode $\mu$ has
+
+$$
+\mathbf k_\mu=\frac{2\pi\mu}{\lambda_0}\left[\cos\left(\frac{2\pi\mu}{N_\mu}\right),\sin\left(\frac{2\pi\mu}{N_\mu}\right)\right]^{\mathrm T},
+\qquad
+h_{\mathrm w,\mu}=\left(\sum_{\nu=1}^{N_\mu}\lvert\mathbf k_\nu\rvert^{-1}\right)^{-1}\frac{h_{\mathrm b}}{\lvert\mathbf k_\mu\rvert}
+$$
+
+inside the mountain and zero outside it. For the Alps, the function returns $\mathbf k_\mu$ and $\lvert h_{\mathrm w,\mu}\rvert$ of the model cell that contains $(x,y)$.
+
+##### `integrate`
+
+The namelists set the `LapseRates` background without Coriolis force and turbulence, multi-column MS-GWaM with EMS and the bounds of the index, and the output of $v$, $K^\star$ and the launch-power fraction to $\mathcal H$.
+
 #### `Code_Mountain.py`
 
 Case-level compute driver for the mountain-wave EMS simulation output.
@@ -756,65 +894,48 @@ Case-level compute driver for the mountain-wave EMS simulation output.
 
 | Symbol | Code variable | Value | Purpose |
 |---|---|---|---|
-| $L_x,L_y$ | `lx`, `ly` | `200000.0`, `200000.0` m | horizontal domain lengths |
-| $L_z$ | `lz` | `10000.0` m | vertical domain height |
-| $H_0$ | `h0` | `1000.0` m | mountain height scale |
-| $\lambda_0$ | `lambda0` | `10000.0` m | base horizontal wavelength |
-| $r_\lambda$ | `rlambda` | `10.0` | envelope-width factor |
-| $r_h$ | `rh` | `2.0` | resolved-to-unresolved mountain amplitude factor |
-| $J$ | `wave_modes` | `4` | number of analytical waves used in the topography |
-| $u_0$ | `u0` | `10.0` $\mathrm{m\ s^{-1}}$ | background wind speed stored with the case |
-| $\delta,w_p,w_s$ | `ems_d`, `ems_wp`, `ems_ws` | `0.02`, `0.5`, `0.5` | EMS gap and blend parameters |
-| $\alpha_{\min},\alpha_{\max}$ | `ems_min_a`, `ems_max_a` | `0.9`, `1.0` | EMS cumulative-power bounds |
-| $t_f$ | `time_seconds` | `3600.0` s | final output time used for the figure |
-| $\mathcal H$ | `input_hdf` | `./PinCFlow-EMS/Banerjee_2026_Enufft_MountainWaveEms.h5` | local HDF5 simulation output |
-| $\mathcal T_h$ | `terrain_csv` | `Banerjee_2026_Enufft_Mountain_Terrain.csv` | fine-grid topography table |
-| $\mathcal T_K$ | `modes_csv` | `Banerjee_2026_Enufft_Mountain_Modes.csv` | final surface wind, EMS count, and retained-power table |
-| $\mathcal T_s$ | `summary_csv` | `Banerjee_2026_Enufft_Mountain_Summary.csv` | scalar setup and diagnostic table |
+| $\mathcal H$ | `cases[...]["input_hdf"]` | `./Banerjee_2026_Enufft_MountainWaveEms.h5`, `./Banerjee_2026_Enufft_MountainWaveEmsAlps.h5` | HDF5 outputs of `Run_Mountain.jl` |
+| $\mathcal D$ | `cases[1]["input_npz"]` | `./srtm_alps/alps_aeqd_200x200.npz` | AEQD cell means of the Alps |
+| $h_0,\lambda_0,r_\lambda$ | `h0`, `lambda0`, `rlambda` | `1000.0` m, `20000.0` m, `5.0` | idealized orography of `Run_Mountain.jl` |
+| $u_0$ | `u0` | `10.0` $\mathrm{m\ s^{-1}}$ | initial zonal wind |
+| $\delta,w_p,w_s$ | `ems_d`, `ems_wp`, `ems_ws` | `0.02`, `0.5`, `0.5` | EMS parameters fixed in PinCFlow.jl 5.0.1 |
+| $\mathcal T_h,\mathcal T_K,\mathcal T_s$ | `case_csv_paths` | `Banerjee_2026_Enufft_<case>_Terrain.csv`, `_Modes.csv`, `_Summary.csv` | terrain, surface-field and summary tables |
+
+The domain lengths, the model grid, $N_\mu$, $K_{\min}$, $\alpha_{\min}$ and $\alpha_{\max}$ are read from the namelists that PinCFlow.jl writes to $\mathcal H$.
 
 ##### `read_last_snapshot`
 
 The function extracts a final two-dimensional field from a stored array. For a field saved as $q(t,z,y,x)$, it returns $q(t_f,z_0,y,x)$. For a field saved as $q(t,y,x)$, it returns $q(t_f,y,x)$, and a stored two-dimensional field is returned unchanged.
 
+##### `read_time_maximum`
+
+The function returns $\max_n f\left(q(t_n,z_0,y,x)\right)$ over all output times for a transform $f$.
+
 ##### `read_setup_values`
 
-The function reads the scalar setup values from $\mathcal H$ and falls back to the default manuscript case values when a scalar is absent. The returned dictionary contains the domain lengths, the mountain parameters, and the EMS parameters used by the later CSV rows.
+The function starts from the values of the index and replaces the namelist entries with those stored in $\mathcal H$.
 
 ##### `fallback_full_topography`
 
-The analytical mountain uses
+The idealized height is
 
 $$
-R(x,y)=\sqrt{x^2+y^2},
-\qquad
-E(x,y)=
-\begin{cases}
-1+\cos(\dfrac{2\pi R}{r_\lambda\lambda_0}), & R\le\dfrac{r_\lambda\lambda_0}{2},\\
-0, & \mathrm{otherwise},
-\end{cases}
+h(x,y)=h_{\mathrm b}(x,y)+\sum_{\mu=1}^{N_\mu}h_{\mathrm w,\mu}\cos(k_\mu x+\ell_\mu y),
 $$
 
-and the unresolved amplitude
+with $h_{\mathrm b}$, $\mathbf k_\mu$ and $h_{\mathrm w,\mu}$ of `Run_Mountain.jl`.
 
-$$
-a(x,y)=\frac{H_0E(x,y)}{2J(r_h+1)}.
-$$
+##### `alps_full_topography`
 
-The full displayed height is
-
-$$
-h(x,y)=Jr_h\ a(x,y)+\sum_{s=1}^{J}a(x,y)\cos(k_sx+\ell_s y),
-$$
-
-with $k_s=2\pi(s-1)/\lambda_0$ and $\ell_s=2\pi/\lambda_0$.
+The Alps height is $Wh$ of $\mathcal D$ on its $200\times200$ cell centres, with the window $W$ of `Run_Mountain.jl`. Since $h_{\mathrm b}$ is the cell mean of $Wh$, this is the resolved height plus the deviations that `Run_Mountain.jl` transforms.
 
 ##### `read_topography`
 
-The function reads the saved fine-grid topography when present. If it is absent, it rebuilds the same analytical height on a local grid with $N_x=10r_\lambda(J-1)$ and $N_y=10r_\lambda$, centered on $[-L_x/4,L_x/4]\times[-L_y/4,L_y/4]$.
+The Alps case uses `alps_full_topography`. The idealized height is built on $N_x=(n_x/2)\ r_\lambda(N_\mu/2)$ by $N_y=(n_y/2)\ r_\lambda(N_\mu/2)$ cell centres on $[-L_x/4,L_x/4]\times[-L_y/4,L_y/4]$.
 
 ##### `read_mountain_output`
 
-The function loads the final time $t_f$, grid centers $(x_i,y_j)$, meridional wind $v_{j,i}$, retained launch-mode count $K^\star_{j,i}$, retained launch-power fraction $A_{j,i}$, fine-grid topography $h$, and setup scalars into one dictionary.
+The function loads the final time $t_f$, grid centers $(x_i,y_j)$, meridional wind $v_{j,i}$, retained launch-mode count $K^\star_{j,i}$, retained launch-power fraction $A_{j,i}$, the fine-grid topography $h$, the setup, and the all-time peaks of $K^\star$, of the loss and of $\lvert v\rvert$.
 
 ##### `build_terrain_rows`
 
@@ -838,8 +959,12 @@ Inactive launch points have no retained-power fraction and are written with a mi
 
 ##### `build_summary_rows`
 
-The summary row stores the scalar setup, the final time, the number of active launch cells, the range of $K^\star$, the active retained-power range, the maximum active loss $100(1-\min A)$, and the range of $v$.
+The summary row stores the orography, the scalar setup, the final time, the number of selected cells, the range of $K^\star$ and its mean over the selected cells, the retained-power range, the maximum loss $100(1-\min A)$, the range of $v$, and the all-time peaks of $K^\star$, of the loss and of $\lvert v\rvert$.
+
+##### `extract_case`
+
+$\mathcal H$ of one case is read, $\mathcal T_h$, $\mathcal T_K$ and $\mathcal T_s$ are written, and the final time, selected-cell count, $K^\star$ range and maximum loss are printed.
 
 ##### `main`
 
-$\mathcal H$ is read, $\mathcal T_h$, $\mathcal T_K$, and $\mathcal T_s$ are written, and the final time, active-cell count, retained-mode range, and maximum active launch-power loss are printed.
+Both cases are extracted. A case whose $\mathcal H$ is missing is skipped.

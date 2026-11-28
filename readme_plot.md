@@ -1060,40 +1060,27 @@ Case-level figure builder for the mountain-wave EMS simulation output.
 
 | Symbol | Code variable | Value | Purpose |
 |---|---|---|---|
-| $\mathcal T_h$ | `terrain_csv` | `Banerjee_2026_Enufft_Mountain_Terrain.csv` | fine-grid topography input table |
-| $\mathcal T_K$ | `modes_csv` | `Banerjee_2026_Enufft_Mountain_Modes.csv` | final surface wind, EMS count, and retained-power input table |
-| $\mathcal T_s$ | `summary_csv` | `Banerjee_2026_Enufft_Mountain_Summary.csv` | scalar setup and diagnostic input table |
-| $F_{\mathrm{png}}$ | `figure_output` | `Banerjee_2026_Enufft_Mountain.png` | PNG figure output |
-| $F_{\mathrm{pdf}}$ | `figure_output` | `Banerjee_2026_Enufft_Mountain.pdf` | PDF figure output |
-| $W,H$ | `figure_width_mm`, `figure_height_mm` | `170`, `128` mm | Matplotlib canvas size before tight export |
-| $x_{\max},y_{\max}$ | `plot_limit_km` | `100.0` km | map-panel half-widths |
-| $N_c$ | `color_levels` | `10` | number of plotted colorbar levels |
-| $C_h$ | `topography_colors` | reddish sequential palette | orography color levels |
-| $C_v$ | `wind_colors` | blue-white-red palette | signed meridional-wind color levels |
-| $C_K$ | `mode_colors` | white-green palette | retained-mode count color levels |
-| $C_A$ | `loss_colors` | reddish sequential palette | launch-power-loss color levels |
+| $\mathcal T_h,\mathcal T_K,\mathcal T_s$ | `case_paths(case)` | `Banerjee_2026_Enufft_<case>_Terrain.csv`, `_Modes.csv`, `_Summary.csv` | input tables |
+| $F$ | `case_paths(case)["figure"]` | `Banerjee_2026_Enufft_Mountain`, `Banerjee_2026_Enufft_MountainAlps` | PNG and PDF figure outputs |
+| $W$ | `figure_width_mm` | `139.7` mm | canvas width, full text width |
+| $a$ | `map_mm` | `42.0` mm | side of every panel box |
+| | `legend_mm`, `strip_fraction` | `11.0` mm, `0.28` | width of a legend and share of its color strip |
+| $x_{\max}$ | edge of the model grid | `100.0`, `272.2` km | half-width of the maps and of the 3D domain |
+| | `map_ticks` | `[-50, 0, 50]`, `[-200, 0, 200]` | ticks of the maps and of the 3D panel |
+| | `z_ticks` | `[0, 1]`, `[0, 3]` km | height ticks of the 3D panel |
+| $\gamma$ | `z_aspect` | `0.45`, `0.35` | height of the 3D box over its side |
+| | `view` | elevation `35`, azimuth `-120` degrees | camera of the 3D panel |
+| $\Delta h$ | `relief_step_km` | `0.2`, `0.5` km | tick step of the orography color bar |
+| $h_c$ | `contour_levels_km` | `[0.25, 0.5]`, `[1, 2]` km | height contours |
+| $\sigma_c$ | `contour_smoothing_km` | `1.0`, `5.0` km | Gaussian width of the contoured height |
+| $\sigma_s$ | `surface_smoothing_km` | `0.3`, `2.5` km | Gaussian width of the 3D surface |
+| $\Delta s$ | `scene_spacing_km` | `0.4`, `1.361` km | grid spacing of the 3D surface |
+
+Pairs of values are for the idealized and the Alps case.
 
 ##### `apply_mountain_style`
 
-The function applies the shared James-style Matplotlib settings, then sets the figure-specific legend, axis, hatch, and export defaults used for the mountain-wave EMS panels.
-
-##### `linrange`
-
-The helper returns $N_c$ evenly spaced levels between two scalar endpoints. These levels define the boundaries and labelled ticks for the continuous-looking binned color maps.
-
-##### `symmetric_limits`
-
-For the signed wind field, the helper returns $[-v_{\max},v_{\max}]$ with
-
-$$
-v_{\max}=\max_{i,j}\lvert v_{j,i}\rvert.
-$$
-
-If the input field is degenerate, it returns a nonzero fallback interval.
-
-##### `finite_minmax`
-
-The helper returns finite plotting limits for a scalar field after dropping missing values. It widens a zero-width range by one plotting unit so the color normalization remains defined.
+The function applies the shared James-style Matplotlib settings, then sets the legend font size, the axis colors and the export resolution.
 
 ##### `categorical_gradient`
 
@@ -1109,29 +1096,23 @@ $$
 
 The first and last edges are extrapolated with the same nearest half-spacing.
 
-##### `clip_line_to_box`
+##### `math_labels` and `figure_rect`
 
-Given a diagonal line $y=mx+b$ and one cell box, the helper computes the two intersection points that form the visible segment inside that box.
+Tick values are written in math mode, so that negative values carry a minus sign, and rectangles in mm are converted to figure fractions.
 
-##### `hatch_segments_for_mask`
+##### `round_step` and `wind_levels`
 
-The function loops over all cells where a boolean mask is true, clips a family of diagonal hatch lines to each selected cell, and returns the resulting line segments in km.
+The tick step $\Delta v$ is the smallest of the round values $0.1, 0.2, 0.25, 0.4, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5$ with
 
-##### `add_signed_hatching`
+$$
+\Delta v\ge\frac{2v_{\max}}{4.5},\qquad v_{\max}=\max\lvert v\rvert .
+$$
 
-The wind panel uses hatching to show the sign of $v$. Cells with $v$ above the first positive color level receive one diagonal direction, and cells with $v$ below the matching negative level receive the opposite diagonal direction.
+The nine bins have the width $\Delta v/2$ and are centered on $0, \pm\Delta v/2, \dots, \pm 2\Delta v$, so that the white bin is centered on zero.
 
-##### `simple_labels`
+##### `case_paths`
 
-The helper rounds colorbar tick values and formats them with compact decimal labels.
-
-##### `configure_map_axis`
-
-The helper applies the common map limits, tick marks, equal aspect ratio, transparent face, and axis labels for the $x\text{-}y$ panels.
-
-##### `add_image_panel`
-
-One gridded field is drawn with nearest-neighbour image cells, the map-axis settings are applied, and the corresponding compact vertical colorbar is attached.
+The helper returns $\mathcal T_h$, $\mathcal T_K$, $\mathcal T_s$ and the figure prefix of one case.
 
 ##### `read_summary_row`
 
@@ -1145,20 +1126,64 @@ The function reads $\mathcal T_h$ and reconstructs the one-dimensional fine-grid
 
 The function reads $\mathcal T_K$ and reconstructs the final surface arrays $v_{j,i}$, $K^\star_{j,i}$, and $A_{j,i}$ on the coarse model grid.
 
-##### `add_topography_panel`
+##### `load_case`
 
-The active part of the fine-grid topography is drawn as a 3D surface. The displayed height color levels extend from $0$ to the larger of the maximum stored height and $H_0$.
+The three tables of one case are read, and the loss $100(1-A_{j,i})$ is computed for the cells with $A_{j,i}>0$.
+
+##### `panel_scales`
+
+$K^\star$ has one bin per count from $0$ to $N_\mu$. The loss has ten bins from $0$ to the allowance $100(1-\alpha_{\min})$ in percent. The orography runs from $0$, in white, to $h_{\max}$ rounded up to a multiple of $\Delta h$.
+
+##### `style_map` and `draw_cells`
+
+Each map is drawn cell by cell on the model grid, with a closed frame, the ticks of the case, the panel letter and a left-aligned title.
+
+##### `map_terrain` and `add_terrain_lines`
+
+Each map shows the line $h=0$ of the fine-grid terrain and the contours $h_c$ of the terrain smoothed by a Gaussian of width $\sigma_c$.
+
+##### `add_histogram_legend`
+
+The legend of a map is its color strip with one bar per color bin, whose length is proportional to the number of cells in the bin. The wind counts all cells, $K^\star$ and the loss count only the cells with $K^\star>0$.
+
+##### `add_relief_strip`
+
+The orography legend is a plain color strip at the position of the strips of the map legends.
+
+##### `build_scene`
+
+The fine-grid terrain is interpolated onto a grid of spacing $\Delta s$ over the whole domain $[-x_{\max}, x_{\max}]^2$, set to zero outside the fine grid, and smoothed by a Gaussian of width $\sigma_s$ where $h>0$.
+
+##### `line_strength`, `outline_strength` and `blend`
+
+A contour is blended into the surface colors with a strength that falls off with the distance $\lvert h-h_c\rvert/\lvert\nabla h\rvert$ of a vertex from the level, so that the line keeps a constant width in plan view. The line $h=0$ is a band one cell inside the terrain.
+
+##### `surface_colors`
+
+The color $c_h$ of the height $h$ is darkened by the hillshade $s$ of a light from azimuth $300$ and elevation $35$ degrees,
+
+$$
+c=c_h\left[1-0.45\left(1-s\right)\min\left(1,\frac{h}{0.2\ h_{\max}}\right)\right],
+$$
+
+so that flat ground stays white. The contours $h_c$ and the line $h=0$ are drawn into the surface with a constant width in plan view, so that the terrain hides them where it lies in front.
+
+##### `domain_box_mm`, `content_box_mm` and `fit_axis`
+
+The 3D axis is scaled and moved until its projected domain, made of the frame, the surface and the $z$ axis, is centered on the space between the left edge of the panel box and the color strip, and all tick and axis labels lie inside the column.
+
+##### `add_orography_panel`
+
+The panel draws the frame of the domain at $h=0$, with the two back edges behind the terrain, and the surface. The surface leaves out $h=0$ and the flat ground within two grid cells of the boundary, so that the terrain does not cover the frame.
 
 ##### `save_figure`
 
-The helper creates `./figures` and exports `./figures/Banerjee_2026_Enufft_Mountain.png` and `.pdf`.
+The helper creates `./figures` and exports the PNG and the PDF of one figure at 600 dpi.
+
+##### `plot_case`
+
+One figure is built from $\mathcal T_h$, $\mathcal T_K$ and $\mathcal T_s$ of one case, with (a) the orography, (b) the meridional wind, (c) the launch-mode count and (d) the launch-power loss in four boxes of side $a$.
 
 ##### `main`
 
-The driver reads $\mathcal T_h$, $\mathcal T_K$, and $\mathcal T_s$, computes the active power loss
-
-$$
-100(1-A_{j,i}),
-$$
-
-builds the orography, wind, retained-mode-count, and launch-power-loss panels, and writes the PNG and PDF figure files.
+Both figures are built. A case without $\mathcal T_s$ is skipped.

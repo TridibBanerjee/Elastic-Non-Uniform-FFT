@@ -229,16 +229,16 @@ The mathematical target remains the direct quadrature coefficient. Only the eval
 
 ## Repository Setup
 
-Clone the repository with its PinCFlow.jl companion fork:
+Clone the repository:
 
 ```bash
-git clone --recurse-submodules https://github.com/TridibBanerjee/Elastic-Non-Uniform-FFT.git
+git clone https://github.com/TridibBanerjee/Elastic-Non-Uniform-FFT.git
 ```
 
-If the repository was cloned without submodules, initialize the public PinCFlow.jl fork afterward:
+The mountain-wave EMS test runs in Julia with PinCFlow.jl 5.0.1. Its environment is installed from `Project.toml`:
 
 ```bash
-git submodule update --init --recursive
+julia --project -e 'using Pkg; Pkg.instantiate()'
 ```
 
 ## License
@@ -247,7 +247,7 @@ This repository is licensed under the Apache License 2.0. See [LICENSE](LICENSE)
 
 Attribution notices for the ENUFFT framework are provided in [NOTICE](NOTICE). If you use ENUFFT in scholarly, published, or publicly distributed work, please cite it using [CITATION.cff](CITATION.cff).
 
-The `PinCFlow-EMS` submodule is a separate project with its own license. See the [PinCFlow-EMS license](https://github.com/TridibBanerjee/PinCFlow-EMS/blob/EMS/LICENSE.md).
+[PinCFlow.jl](https://github.com/Atmospheric-Dynamics-GUF/PinCFlow.jl), which the mountain-wave EMS test installs through `Project.toml`, is a separate project with its own license.
 
 ## Documentation Index
 

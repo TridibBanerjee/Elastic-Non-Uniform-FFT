@@ -3,13 +3,10 @@
 
 # Repository metadata needed for the curated code bundle.
 !/.gitignore
-!/.gitmodules
 !/LICENSE
 !/NOTICE
 !/CITATION.cff
 !/SECURITY.md
-!/PinCFlow-EMS
-!/PinCFlow-EMS/
 
 # Readme and documentation files.
 !/README.md
@@ -22,6 +19,7 @@
 
 # Ported compute drivers.
 !/Code_Alps.py
+!/Code_Alps_Grid.py
 !/Code_Alps_Preprocess.py
 !/Code_Ems.py
 !/Code_Mono.py
@@ -45,8 +43,10 @@
 !/Plot_Mountain.py
 !/Plot_Nufft.py
 
-# Named run script.
+# Named run scripts and the Julia environment of the mountain-wave test.
 !/Run_Alps_Levante.sh
+!/Run_Mountain.jl
+!/Project.toml
 
 # Installable Python package (its own .gitignore further excludes build artifacts).
 !/package/
